@@ -1,0 +1,33 @@
+id: io.github.linuxrec.LinuxRec
+runtime: org.gnome.Platform
+runtime-version: '46'
+sdk: org.gnome.Sdk
+command: linuxrec
+
+add-extensions:
+  org.freedesktop.Platform.ffmpeg-full:
+    directory: lib/ffmpeg
+    version: '23.08'
+    add-ld-path: .
+    autodelete: false
+
+finish-args:
+  - --share=ipc
+  - --socket=wayland
+  - --socket=fallback-x11
+  - --socket=pulseaudio
+  - --device=dri
+  - --filesystem=xdg-videos
+  - --talk-name=org.kde.StatusNotifierWatcher
+  - --talk-name=org.freedesktop.portal.Desktop
+
+modules:
+  - name: linuxrec
+    buildsystem: meson
+    sources:
+      - type: dir
+        path: ../..
+    post-install:
+      - install -d /app/lib/ffmpeg
+      - printf '#!/bin/sh\nexec python3 -m linuxrec.main "$@"\n' > /app/bin/linuxrec
+      - chmod +x /app/bin/linuxrec

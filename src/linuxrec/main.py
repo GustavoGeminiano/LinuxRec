@@ -132,6 +132,7 @@ class LinuxRecApp(Adw.Application):
         if opts.contains("doctor"):
             self._preflight = run_preflight()
             command_line.print_literal(format_doctor_report(self._preflight) + "\n")
+            self.quit_app()
             return 0
         if opts.contains("toggle"):
             result = self.controller.toggle_recording()

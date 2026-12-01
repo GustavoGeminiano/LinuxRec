@@ -1,0 +1,38 @@
+name: CI
+
+on:
+  push:
+    branches: [ main ]
+  pull_request:
+    branches: [ main ]
+
+jobs:
+  test-ubuntu:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install system dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y \
+            python3-gi python3-gi-cairo gir1.2-gtk-4.0 gir1.2-adw-1 \
+            gir1.2-gstreamer-1.0 gstreamer1.0-plugins-base gstreamer1.0-plugins-good \
+            gstreamer1.0-plugins-ugly gstreamer1.0-libav gstreamer1.0-pipewire \
+            dbus-x11 xvfb
+      - name: Run test suite
+        run: |
+          dbus-run-session -- env PYTHONPATH=src python3 -m unittest discover -s tests -v
+
+  test-fedora:
+    runs-on: ubuntu-latest
+    container: fedora:40
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install Fedora dependencies
+        run: |
+          dnf install -y \
+            python3-gobject gtk4 libadwaita gstreamer1 gstreamer1-plugins-base \
+            gstreamer1-plugins-good gstreamer1-plugin-openh264 dbus-daemon xorg-x11-server-Xvfb
+      - name: Run core & D-Bus tests
+        run: |
+          dbus-run-session -- env PYTHONPATH=src python3 -m unittest tests.test_config tests.test_controller_state tests.test_dbus_sni_portal tests.test_preflight_encoders -v

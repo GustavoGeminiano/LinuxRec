@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<component type="desktop-application">
+  <id>io.github.linuxrec.LinuxRec</id>
+  <name>LinuxRec</name>
+  <summary>Native Linux screen recorder with MP4 output and embedded cursor</summary>
+  <metadata_license>MIT</metadata_license>
+  <project_license>MIT</project_license>
+  <description>
+    <p>
+      LinuxRec is a native GTK4/Libadwaita screen recorder designed for Wayland (PipeWire + xdg-desktop-portal)
+      and X11, featuring system tray control, embedded mouse cursor capture, system + microphone audio
+      with safe loopback monitoring, configurable webcam Picture-in-Picture, and post-recording trimming.
+    </p>
+  </description>
+  <launchable type="desktop-id">io.github.linuxrec.LinuxRec.desktop</launchable>
+  <provides>
+    <binary>linuxrec</binary>
+  </provides>
+  <releases>
+    <release version="0.1.0" date="2026-12-01"/>
+  </releases>
+</component>
