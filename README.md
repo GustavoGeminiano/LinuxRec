@@ -1,16 +1,16 @@
 # LinuxRec
 
-Gravador de tela nativo para **Linux (Wayland/PipeWire e X11)** construído com **Python 3 + GTK4 / Libadwaita + GStreamer**.
+Native screen recorder for **Linux (Wayland/PipeWire and X11)** built with **Python 3 + GTK4 / Libadwaita + GStreamer**.
 
-## Recursos
-- **Bandeja do sistema (StatusNotifierItem)** com fallback automático para **mini janela de controle** em ambientes sem AppIndicator.
-- **Captura fiel do compositor** (`xdg-desktop-portal` + PipeWire): grava o **cursor padrão do sistema** e efeitos visuais de tela (como o *desklens*).
-- **MP4 por padrão** (com opção de **MKV, WebM e MOV** nas Configurações) + gravação fragmentada `.part` resistente a crashes e remux `faststart`.
-- **Pausa / Retomada** em um único arquivo, contagem regressiva (fora do vídeo) e seleção de **Monitor, Janela ou Área/Região** com ajuste HiDPI.
-- **Áudio do sistema + Microfone** com **VU Meter** sob demanda e **"Me ouvir"** protegido contra microfonia.
-- **Webcam Picture-in-Picture (PiP)** configurável por canto, tamanho e formato, além de **Preview + Corte (Trim)** pós-gravação.
+## Features
+- **System tray (StatusNotifierItem)** with automatic fallback to a **mini control window** in environments without AppIndicator.
+- **Accurate compositor capture** (`xdg-desktop-portal` + PipeWire): records the **default system cursor** and on-screen visual effects (such as *desklens*).
+- **MP4 by default** (with **MKV, WebM, and MOV** options in Settings) + crash-resilient fragmented `.part` recording and `faststart` remuxing.
+- **Pause / Resume** into a single file, off-video countdown, and **Monitor, Window, or Area/Region** selection with HiDPI scaling.
+- **System audio + Microphone** with on-demand **VU Meter** and feedback-protected **"Hear myself"** monitoring.
+- **Webcam Picture-in-Picture (PiP)** configurable by corner, size, and shape, plus post-recording **Preview + Trim**.
 
-## Dependências por Distro
+## Dependencies by Distro
 
 ### Ubuntu / Debian
 ```bash
@@ -31,18 +31,18 @@ sudo pacman -S python-gobject gtk4 libadwaita gstreamer \
   gst-plugins-base gst-plugins-good gst-plugins-ugly gst-libav gst-plugin-pipewire
 ```
 
-## Instalação Local e Uso
+## Local Installation and Usage
 
 ```bash
 chmod +x scripts/install-local.sh
 ./scripts/install-local.sh
-linuxrec --doctor   # Verifica codecs e ambiente
-linuxrec            # Inicia na bandeja (ou mini janela)
-linuxrec --toggle   # Inicia/para gravação (ideal para atalhos do sistema)
-linuxrec --settings # Abre as configurações
+linuxrec --doctor   # Check codecs and environment
+linuxrec            # Start in tray (or mini control window)
+linuxrec --toggle   # Start/stop recording (ideal for system shortcuts)
+linuxrec --settings # Open settings
 ```
 
-## Testes
+## Tests
 ```bash
 dbus-run-session -- env PYTHONPATH=src python3 -m unittest discover -s tests -v
 ```

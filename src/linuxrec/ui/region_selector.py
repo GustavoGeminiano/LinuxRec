@@ -60,7 +60,7 @@ class RegionSelectorWindow(Gtk.Window):
         on_selected: Callable[[RegionRect, int, int], None],
         on_cancelled: Callable[[], None],
     ) -> None:
-        super().__init__(title="Selecionar Região — LinuxRec")
+        super().__init__(title="Select Region — LinuxRec")
         self._texture = texture
         self._stream_w = stream_width
         self._stream_h = stream_height

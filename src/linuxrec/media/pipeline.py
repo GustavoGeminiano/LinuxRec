@@ -95,7 +95,7 @@ def remux_to_faststart(part_path: Path, final_path: Path, muxer_name: str = "mp4
         pipe.set_state(Gst.State.NULL)
 
     if not remux_tmp.exists() or remux_tmp.stat().st_size == 0:
-        raise RuntimeError("Arquivo remuxado vazio.")
+        raise RuntimeError("Remuxed file is empty.")
 
     os.replace(remux_tmp, final_path)
     part_path.unlink(missing_ok=True)
@@ -193,7 +193,7 @@ class RecordingPipeline:
         mux = Gst.ElementFactory.make(self.codecs.profile.muxer, "mux")
         sink = Gst.ElementFactory.make("filesink", "sink")
         if not mux or not sink:
-            raise RuntimeError(f"Falha ao criar muxer {self.codecs.profile.muxer} ou filesink.")
+            raise RuntimeError(f"Failed to create muxer {self.codecs.profile.muxer} or filesink.")
 
         sink.set_property("location", str(self.part_path))
         if self.codecs.profile.muxer in ("mp4mux", "qtmux"):
@@ -219,7 +219,7 @@ class RecordingPipeline:
         self._pipeline = pipe
         ret = pipe.set_state(Gst.State.PLAYING)
         if ret == Gst.StateChangeReturn.FAILURE:
-            raise RuntimeError("Não foi possível iniciar o pipeline de gravação GStreamer.")
+            raise RuntimeError("Could not start GStreamer recording pipeline.")
 
     def _build_video_branch(self, pipe: Gst.Pipeline, mux: Gst.Element) -> None:
         src = self._make_video_source()
@@ -230,7 +230,7 @@ class RecordingPipeline:
         queue = Gst.ElementFactory.make("queue", "vqueue")
         enc = Gst.ElementFactory.make(self.codecs.video_encoder, "venc")
         if not all((src, convert, rate, caps_fps, valve, queue, enc)):
-            raise RuntimeError("Falha ao criar elementos do ramo de vídeo.")
+            raise RuntimeError("Failed to create video branch elements.")
 
         caps_fps.set_property(
             "caps",
@@ -316,7 +316,7 @@ class RecordingPipeline:
                 pipe.add(el)
             for a, b in zip(elements, elements[1:]):
                 if not a.link(b):
-                    raise RuntimeError(f"Falha ao linkar {a.get_name()} -> {b.get_name()}")
+                    raise RuntimeError(f"Failed to link {a.get_name()} -> {b.get_name()}")
 
         # Link encoder (with parser for H.264 if available) to muxer
         if self.codecs.profile.fmt in ("mp4", "mov", "mkv") and "264" in self.codecs.video_encoder:
@@ -496,7 +496,7 @@ class RecordingPipeline:
 
     def _finalize_file(self) -> Path:
         if not self.part_path.exists():
-            raise RuntimeError("Arquivo temporário de gravação não encontrado.")
+            raise RuntimeError("Temporary recording file not found.")
 
         if self.codecs.profile.needs_faststart_remux and can_remux_safely(self.part_path):
             try:

@@ -5,7 +5,7 @@ build-backend = "setuptools.build_meta"
 [project]
 name = "linuxrec"
 version = "0.1.0"
-description = "Gravador de tela nativo para Linux (Wayland/PipeWire e X11) com saída em MP4, cursor embutido e bandeja do sistema."
+description = "Native Linux screen recorder (Wayland/PipeWire & X11) with MP4 output, embedded cursor, and system tray."
 readme = "README.md"
 license = {text = "MIT"}
 requires-python = ">=3.10"

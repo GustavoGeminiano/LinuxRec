@@ -80,7 +80,7 @@ def select_codecs(
     video_enc = next((c for c in candidates if c in preflight.working_video_encoders), "")
     if not video_enc:
         raise RuntimeError(
-            f"Nenhum encoder de vídeo compatível encontrado para {profile.fmt.upper()}."
+            f"No compatible video encoder found for {profile.fmt.upper()}."
         )
 
     audio_enc = next(

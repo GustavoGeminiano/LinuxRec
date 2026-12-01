@@ -1,4 +1,4 @@
-"""Audio VU meter and feedback-protected 'Me ouvir' loopback monitor."""
+"""Audio VU meter and feedback-protected 'Hear myself' loopback monitor."""
 
 from __future__ import annotations
 
@@ -46,7 +46,7 @@ class FeedbackDetector:
 
 
 class AudioMonitor:
-    """Manages on-demand microphone VU meter and safe loopback ('Me ouvir')."""
+    """Manages on-demand microphone VU meter and safe loopback ('Hear myself')."""
 
     def __init__(
         self,

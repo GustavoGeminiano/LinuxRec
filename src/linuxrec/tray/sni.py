@@ -134,7 +134,7 @@ class StatusNotifierTray:
         self._watcher_available = False
         self._revision = 1
         self._state = RecordingState.IDLE
-        self._tooltip_text = f"{APP_NAME} — Pronto para gravar"
+        self._tooltip_text = f"{APP_NAME} — Ready to record"
         self._icon_theme_path = _find_icon_theme_path()
 
         self._sni_info = Gio.DBusNodeInfo.new_for_xml(SNI_XML).interfaces[0]
@@ -188,13 +188,13 @@ class StatusNotifierTray:
         if tooltip:
             self._tooltip_text = tooltip
         elif state == RecordingState.RECORDING:
-            self._tooltip_text = f"{APP_NAME} — Gravando"
+            self._tooltip_text = f"{APP_NAME} — Recording"
         elif state == RecordingState.PAUSED:
-            self._tooltip_text = f"{APP_NAME} — Pausado"
+            self._tooltip_text = f"{APP_NAME} — Paused"
         elif state == RecordingState.FINALIZING:
-            self._tooltip_text = f"{APP_NAME} — Salvando vídeo..."
+            self._tooltip_text = f"{APP_NAME} — Saving video..."
         else:
-            self._tooltip_text = f"{APP_NAME} — Pronto para gravar"
+            self._tooltip_text = f"{APP_NAME} — Ready to record"
 
         self._revision += 1
         if not self._conn:
@@ -292,8 +292,8 @@ class StatusNotifierTray:
 
     def _menu_items(self) -> list[tuple[int, dict[str, GLib.Variant]]]:
         is_active = self._state in (RecordingState.RECORDING, RecordingState.PAUSED)
-        toggle_label = "Parar Gravação" if is_active else "Iniciar Gravação"
-        pause_label = "Retomar Gravação" if self._state == RecordingState.PAUSED else "Pausar Gravação"
+        toggle_label = "Stop Recording" if is_active else "Start Recording"
+        pause_label = "Resume Recording" if self._state == RecordingState.PAUSED else "Pause Recording"
         return [
             (
                 _MENU_IDS["toggle"],
@@ -311,8 +311,8 @@ class StatusNotifierTray:
                 },
             ),
             (_MENU_IDS["sep1"], {"type": GLib.Variant("s", "separator")}),
-            (_MENU_IDS["settings"], {"label": GLib.Variant("s", "Configurações...")}),
-            (_MENU_IDS["quit"], {"label": GLib.Variant("s", "Sair")}),
+            (_MENU_IDS["settings"], {"label": GLib.Variant("s", "Settings...")}),
+            (_MENU_IDS["quit"], {"label": GLib.Variant("s", "Quit")}),
         ]
 
     def _handle_menu_get_prop(

@@ -123,7 +123,7 @@ class ScreenCastPortal:
         try:
             avail_sources, avail_cursors, version = self.query_capabilities()
         except Exception as exc:
-            on_error(f"Portal ScreenCast indisponível: {exc}")
+            on_error(f"ScreenCast portal unavailable: {exc}")
             return
 
         effective_sources = source_types & avail_sources or avail_sources

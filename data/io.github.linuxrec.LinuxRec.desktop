@@ -2,9 +2,7 @@
 Type=Application
 Name=LinuxRec
 GenericName=Screen Recorder
-GenericName[pt_BR]=Gravador de Tela
 Comment=Record your screen with cursor, audio, and webcam
-Comment[pt_BR]=Grave sua tela com cursor, áudio e webcam em MP4
 Exec=linuxrec
 Icon=io.github.linuxrec.LinuxRec
 Terminal=false
@@ -16,10 +14,8 @@ Actions=ToggleRecording;OpenSettings;
 
 [Desktop Action ToggleRecording]
 Name=Start / Stop Recording
-Name[pt_BR]=Iniciar / Parar Gravação
 Exec=linuxrec --toggle
 
 [Desktop Action OpenSettings]
 Name=Settings
-Name[pt_BR]=Configurações
 Exec=linuxrec --settings

@@ -61,15 +61,15 @@ class LinuxRecApp(Adw.Application):
 
         self.add_main_option(
             "toggle", ord("t"), GLib.OptionFlags.NONE, GLib.OptionArg.NONE,
-            "Iniciar ou parar gravação", None,
+            "Start or stop recording", None,
         )
         self.add_main_option(
             "settings", ord("s"), GLib.OptionFlags.NONE, GLib.OptionArg.NONE,
-            "Abrir janela de configurações", None,
+            "Open settings window", None,
         )
         self.add_main_option(
             "doctor", ord("d"), GLib.OptionFlags.NONE, GLib.OptionArg.NONE,
-            "Executar diagnóstico de ambiente e codecs", None,
+            "Run environment and codec diagnostics", None,
         )
 
     def do_startup(self) -> None:
@@ -248,7 +248,7 @@ class LinuxRecApp(Adw.Application):
 
         self.controller.transition_to(RecordingState.COUNTDOWN, session_id=session_id)
         if self._tray:
-            self._tray.update_state(RecordingState.COUNTDOWN, tooltip=f"{APP_NAME} — Iniciando em {remaining}s...")
+            self._tray.update_state(RecordingState.COUNTDOWN, tooltip=f"{APP_NAME} — Starting in {remaining}s...")
 
         countdown = CountdownWindow(
             remaining,
@@ -300,10 +300,10 @@ class LinuxRecApp(Adw.Application):
             self.controller.notify_error(str(exc), session_id=session_id)
 
     def _send_recording_notification(self) -> None:
-        notif = Gio.Notification.new("Gravando tela")
-        notif.set_body(f"Formato: {self.config.output_format.upper()}")
-        notif.add_button("Pausar / Retomar", "app.pause-recording")
-        notif.add_button("Parar", "app.stop-recording")
+        notif = Gio.Notification.new("Recording screen")
+        notif.set_body(f"Format: {self.config.output_format.upper()}")
+        notif.add_button("Pause / Resume", "app.pause-recording")
+        notif.add_button("Stop", "app.stop-recording")
         self.send_notification("recording-active", notif)
 
     def _backend_pause(self, paused: bool) -> None:
@@ -352,16 +352,16 @@ class LinuxRecApp(Adw.Application):
             return self.inhibit(
                 self._control_win or self._settings_win,
                 Gtk.ApplicationInhibitFlags.IDLE | Gtk.ApplicationInhibitFlags.SUSPEND,
-                "Gravação de tela em andamento",
+                "Screen recording in progress",
             )
         return 0
 
     def _check_orphan_parts(self) -> None:
         orphans = find_orphan_parts(Path(self.config.output_dir))
         if orphans:
-            notif = Gio.Notification.new("Gravação anterior encontrada")
+            notif = Gio.Notification.new("Previous recording found")
             notif.set_body(
-                f"Arquivo temporário recuperável em {orphans[-1].name}."
+                f"Recoverable temporary file at {orphans[-1].name}."
             )
             self.send_notification("orphan-part", notif)
 
@@ -393,19 +393,19 @@ class LinuxRecApp(Adw.Application):
 
     def _on_recording_finished(self, _ctrl: RecordingController, path: str) -> None:
         self.withdraw_notification("recording-active")
-        notif = Gio.Notification.new("Gravação salva")
-        notif.set_body(path or "Vídeo salvo")
+        notif = Gio.Notification.new("Recording saved")
+        notif.set_body(path or "Video saved")
         if path:
             v = GLib.Variant("s", path)
-            notif.add_button_with_target("Abrir", "app.open-file", v)
-            notif.add_button_with_target("Cortar", "app.trim-file", v)
-            notif.add_button_with_target("Pasta", "app.open-folder", v)
+            notif.add_button_with_target("Open", "app.open-file", v)
+            notif.add_button_with_target("Trim", "app.trim-file", v)
+            notif.add_button_with_target("Folder", "app.open-folder", v)
         self.send_notification("recording-saved", notif)
         if self.config.open_preview_on_stop and path:
             self.open_preview(Path(path))
 
     def _on_error_occurred(self, _ctrl: RecordingController, message: str) -> None:
-        notif = Gio.Notification.new("Erro no LinuxRec")
+        notif = Gio.Notification.new("LinuxRec Error")
         notif.set_body(message)
         self.send_notification("recording-error", notif)
 

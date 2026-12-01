@@ -22,13 +22,13 @@ from linuxrec.constants import (
 from linuxrec.media.audio_monitor import AudioMonitor, record_and_playback_sample
 from linuxrec.media.devices import is_default_sink_headphones, list_devices
 
-_CAPTURE_LABELS = ("Monitor / Tela Inteira", "Janela Específica", "Área / Região")
-_FORMAT_LABELS = ("MP4 (Padrão universal)", "MKV (Resiliente a quedas)", "WebM (Leve / Web)", "MOV (Editores)")
-_QUALITY_LABELS = ("Alta", "Média", "Compacta")
-_HW_LABELS = ("Automático (GPU com fallback CPU)", "Apenas CPU (x264)")
-_CORNER_LABELS = ("Inferior Direito", "Inferior Esquerdo", "Superior Direito", "Superior Esquerdo")
-_SIZE_LABELS = ("Pequeno", "Médio", "Grande")
-_SHAPE_LABELS = ("Redondo", "Quadrado")
+_CAPTURE_LABELS = ("Monitor / Full Screen", "Specific Window", "Area / Region")
+_FORMAT_LABELS = ("MP4 (Universal standard)", "MKV (Crash-resilient)", "WebM (Lightweight / Web)", "MOV (Editors)")
+_QUALITY_LABELS = ("High", "Medium", "Compact")
+_HW_LABELS = ("Automatic (GPU with CPU fallback)", "CPU Only (x264)")
+_CORNER_LABELS = ("Bottom Right", "Bottom Left", "Top Right", "Top Left")
+_SIZE_LABELS = ("Small", "Medium", "Large")
+_SHAPE_LABELS = ("Round", "Square")
 
 
 def _combo_row(title: str, subtitle: str, labels: tuple[str, ...], selected_idx: int) -> Adw.ComboRow:
@@ -42,7 +42,7 @@ class SettingsWindow(Adw.PreferencesWindow):
     """Full settings window opened from the tray menu or control window."""
 
     def __init__(self, app: Adw.Application, config: AppConfig) -> None:
-        super().__init__(application=app, title="Configurações — LinuxRec")
+        super().__init__(application=app, title="Settings — LinuxRec")
         self._config = config
         self._vu_bar: Gtk.ProgressBar | None = None
         self._loopback_btn: Gtk.ToggleButton | None = None
@@ -79,12 +79,12 @@ class SettingsWindow(Adw.PreferencesWindow):
                 self._vu_bar.set_fraction(0.0)
 
     def _build_capture_page(self) -> Adw.PreferencesPage:
-        page = Adw.PreferencesPage(title="Captura", icon_name="video-display-symbolic")
-        group = Adw.PreferencesGroup(title="Fonte e Comportamento")
+        page = Adw.PreferencesPage(title="Capture", icon_name="video-display-symbolic")
+        group = Adw.PreferencesGroup(title="Source and Behavior")
 
         mode_row = _combo_row(
-            "Modo de captura padrão",
-            "Escolha o que gravar ao iniciar pela bandeja",
+            "Default capture mode",
+            "Choose what to record when starting from the tray",
             _CAPTURE_LABELS,
             VALID_CAPTURE_MODES.index(self._config.capture_mode),
         )
@@ -95,8 +95,8 @@ class SettingsWindow(Adw.PreferencesWindow):
         group.add(mode_row)
 
         cursor_row = Adw.SwitchRow(
-            title="Mostrar cursor do mouse",
-            subtitle="Inclui o cursor padrão do sistema na gravação",
+            title="Show mouse cursor",
+            subtitle="Include the default system cursor in the recording",
         )
         cursor_row.set_active(self._config.show_cursor)
         cursor_row.connect("notify::active", lambda r, *_: self._update("show_cursor", r.get_active()))
@@ -104,9 +104,9 @@ class SettingsWindow(Adw.PreferencesWindow):
 
         countdown_opts = (0, 3, 5)
         cd_row = _combo_row(
-            "Contagem regressiva",
-            "Tempo antes de iniciar a gravação",
-            ("Desativada", "3 segundos", "5 segundos"),
+            "Countdown",
+            "Delay before starting the recording",
+            ("Disabled", "3 seconds", "5 seconds"),
             countdown_opts.index(self._config.countdown_seconds),
         )
         cd_row.connect(
@@ -119,12 +119,12 @@ class SettingsWindow(Adw.PreferencesWindow):
         return page
 
     def _build_video_page(self) -> Adw.PreferencesPage:
-        page = Adw.PreferencesPage(title="Vídeo", icon_name="applications-multimedia-symbolic")
-        group = Adw.PreferencesGroup(title="Formato de Saída e Codificação")
+        page = Adw.PreferencesPage(title="Video", icon_name="applications-multimedia-symbolic")
+        group = Adw.PreferencesGroup(title="Output Format and Encoding")
 
         fmt_row = _combo_row(
-            "Formato de saída",
-            "MP4 é o padrão recomendado para compatibilidade",
+            "Output format",
+            "MP4 is the recommended default for compatibility",
             _FORMAT_LABELS,
             VALID_OUTPUT_FORMATS.index(self._config.output_format),
         )
@@ -136,8 +136,8 @@ class SettingsWindow(Adw.PreferencesWindow):
 
         fps_opts = (30, 60)
         fps_row = _combo_row(
-            "Taxa de quadros (FPS)",
-            "60 FPS oferece movimentos mais fluidos",
+            "Frame rate (FPS)",
+            "60 FPS provides smoother motion",
             ("30 FPS", "60 FPS"),
             fps_opts.index(self._config.fps),
         )
@@ -145,8 +145,8 @@ class SettingsWindow(Adw.PreferencesWindow):
         group.add(fps_row)
 
         qual_row = _combo_row(
-            "Qualidade de vídeo",
-            "Equilíbrio entre nitidez e tamanho do arquivo",
+            "Video quality",
+            "Balance between sharpness and file size",
             _QUALITY_LABELS,
             VALID_QUALITIES.index(self._config.quality),
         )
@@ -157,8 +157,8 @@ class SettingsWindow(Adw.PreferencesWindow):
         group.add(qual_row)
 
         hw_row = _combo_row(
-            "Aceleração de hardware",
-            "Usa GPU (VAAPI/NVENC) quando disponível",
+            "Hardware acceleration",
+            "Uses GPU (VAAPI/NVENC) when available",
             _HW_LABELS,
             VALID_HW_ACCEL.index(self._config.hardware_accel),
         )
@@ -168,11 +168,11 @@ class SettingsWindow(Adw.PreferencesWindow):
         )
         group.add(hw_row)
 
-        self._dir_row = Adw.ActionRow(title="Pasta de destino", subtitle=self._config.output_dir)
-        choose_btn = Gtk.Button(label="Escolher pasta...")
+        self._dir_row = Adw.ActionRow(title="Destination folder", subtitle=self._config.output_dir)
+        choose_btn = Gtk.Button(label="Choose folder...")
         choose_btn.set_valign(Gtk.Align.CENTER)
         choose_btn.connect("clicked", lambda *_: self._choose_output_folder())
-        open_btn = Gtk.Button(icon_name="folder-open-symbolic", tooltip_text="Abrir pasta")
+        open_btn = Gtk.Button(icon_name="folder-open-symbolic", tooltip_text="Open folder")
         open_btn.set_valign(Gtk.Align.CENTER)
         open_btn.connect("clicked", lambda *_: self._open_output_folder())
         self._dir_row.add_suffix(choose_btn)
@@ -183,7 +183,7 @@ class SettingsWindow(Adw.PreferencesWindow):
         return page
 
     def _choose_output_folder(self) -> None:
-        dialog = Gtk.FileDialog(title="Escolher pasta para salvar vídeos")
+        dialog = Gtk.FileDialog(title="Choose folder to save videos")
         dialog.select_folder(self, None, self._on_folder_selected)
 
     def _on_folder_selected(self, dialog: Gtk.FileDialog, result: Gio.AsyncResult) -> None:
@@ -203,12 +203,12 @@ class SettingsWindow(Adw.PreferencesWindow):
         Gio.AppInfo.launch_default_for_uri(out.as_uri(), None)
 
     def _build_audio_page(self) -> Adw.PreferencesPage:
-        page = Adw.PreferencesPage(title="Áudio", icon_name="audio-input-microphone-symbolic")
-        group = Adw.PreferencesGroup(title="Fontes de Áudio e Monitoramento")
+        page = Adw.PreferencesPage(title="Audio", icon_name="audio-input-microphone-symbolic")
+        group = Adw.PreferencesGroup(title="Audio Sources and Monitoring")
 
         sys_row = Adw.SwitchRow(
-            title="Gravar áudio do sistema",
-            subtitle="Captura o som reproduzido no PC (@DEFAULT_MONITOR@)",
+            title="Record system audio",
+            subtitle="Captures audio playing on the PC (@DEFAULT_MONITOR@)",
         )
         sys_row.set_active(self._config.record_system_audio)
         sys_row.connect(
@@ -218,8 +218,8 @@ class SettingsWindow(Adw.PreferencesWindow):
         group.add(sys_row)
 
         mic_row = Adw.SwitchRow(
-            title="Gravar microfone",
-            subtitle="Inclui a entrada do microfone na gravação",
+            title="Record microphone",
+            subtitle="Includes microphone input in the recording",
         )
         mic_row.set_active(self._config.record_mic)
         mic_row.connect("notify::active", lambda r, *_: self._update("record_mic", r.get_active()))
@@ -228,9 +228,9 @@ class SettingsWindow(Adw.PreferencesWindow):
         # Device selector
         mics = [d for d in list_devices("Audio/Source") if not d.is_monitor]
         mic_ids = ["default"] + [d.device_id for d in mics]
-        mic_names = ["Padrão do sistema"] + [d.display_name for d in mics]
+        mic_names = ["System default"] + [d.display_name for d in mics]
         sel_idx = mic_ids.index(self._config.mic_device) if self._config.mic_device in mic_ids else 0
-        mic_dev_row = _combo_row("Dispositivo de microfone", "Microfone ativo", tuple(mic_names), sel_idx)
+        mic_dev_row = _combo_row("Microphone device", "Active microphone", tuple(mic_names), sel_idx)
         mic_dev_row.connect(
             "notify::selected",
             lambda r, *_: self._update("mic_device", mic_ids[r.get_selected()]),
@@ -239,27 +239,27 @@ class SettingsWindow(Adw.PreferencesWindow):
         page.add(group)
 
         test_group = Adw.PreferencesGroup(
-            title="Testar Microfone (VU Meter e Me Ouvir)",
-            description="O microfone só fica ativo enquanto esta aba estiver aberta.",
+            title="Test Microphone (VU Meter and Hear Myself)",
+            description="The microphone is only active while this tab is open.",
         )
         self._vu_bar = Gtk.ProgressBar()
         self._vu_bar.set_valign(Gtk.Align.CENTER)
         self._vu_bar.set_size_request(180, -1)
-        vu_row = Adw.ActionRow(title="Nível de entrada (VU Meter)")
+        vu_row = Adw.ActionRow(title="Input level (VU Meter)")
         vu_row.add_suffix(self._vu_bar)
         test_group.add(vu_row)
 
-        self._loopback_btn = Gtk.ToggleButton(label="Testar / Me ouvir")
+        self._loopback_btn = Gtk.ToggleButton(label="Test / Hear myself")
         self._loopback_btn.set_valign(Gtk.Align.CENTER)
         self._loopback_btn.connect("toggled", self._on_loopback_toggled)
 
-        sample_btn = Gtk.Button(label="Gravar 5s e ouvir")
+        sample_btn = Gtk.Button(label="Record 5s and play")
         sample_btn.set_valign(Gtk.Align.CENTER)
         sample_btn.connect("clicked", lambda *_: record_and_playback_sample(self._config.mic_device))
 
         listen_row = Adw.ActionRow(
-            title="Retorno de áudio (use fones de ouvido)",
-            subtitle="Desliga automaticamente após 60s ou se detectar microfonia",
+            title="Audio loopback (use headphones)",
+            subtitle="Turns off automatically after 60s or if feedback is detected",
         )
         listen_row.add_suffix(sample_btn)
         listen_row.add_suffix(self._loopback_btn)
@@ -275,7 +275,7 @@ class SettingsWindow(Adw.PreferencesWindow):
     def _on_loopback_toggled(self, btn: Gtk.ToggleButton) -> None:
         if btn.get_active():
             if not is_default_sink_headphones():
-                self.add_toast(Adw.Toast.new("Atenção: use fones de ouvido para evitar microfonia!"))
+                self.add_toast(Adw.Toast.new("Warning: use headphones to avoid audio feedback!"))
             self._audio_monitor.start(mic_device=self._config.mic_device, loopback=True)
         else:
             self._audio_monitor.start(mic_device=self._config.mic_device, loopback=False)
@@ -283,7 +283,7 @@ class SettingsWindow(Adw.PreferencesWindow):
     def _on_feedback_detected(self) -> None:
         if self._loopback_btn:
             self._loopback_btn.set_active(False)
-        self.add_toast(Adw.Toast.new("Microfonia detectada — retorno desligado automaticamente."))
+        self.add_toast(Adw.Toast.new("Audio feedback detected — loopback disabled automatically."))
 
     def _on_loopback_stopped(self) -> None:
         if self._loopback_btn and self._loopback_btn.get_active():
@@ -291,16 +291,16 @@ class SettingsWindow(Adw.PreferencesWindow):
 
     def _build_webcam_page(self) -> Adw.PreferencesPage:
         page = Adw.PreferencesPage(title="Webcam", icon_name="camera-web-symbolic")
-        group = Adw.PreferencesGroup(title="Sobreposição Picture-in-Picture (PiP)")
+        group = Adw.PreferencesGroup(title="Picture-in-Picture (PiP) Overlay")
 
-        enable_row = Adw.SwitchRow(title="Ativar webcam na gravação")
+        enable_row = Adw.SwitchRow(title="Enable webcam in recording")
         enable_row.set_active(self._config.webcam_enabled)
         enable_row.connect("notify::active", lambda r, *_: self._update("webcam_enabled", r.get_active()))
         group.add(enable_row)
 
         corner_row = _combo_row(
-            "Posição na tela",
-            "Canto onde a câmera será exibida",
+            "Screen position",
+            "Corner where the camera will be displayed",
             _CORNER_LABELS,
             VALID_PIP_CORNERS.index(self._config.webcam_corner),
         )
@@ -311,8 +311,8 @@ class SettingsWindow(Adw.PreferencesWindow):
         group.add(corner_row)
 
         size_row = _combo_row(
-            "Tamanho",
-            "Proporção em relação à largura da tela",
+            "Size",
+            "Proportion relative to screen width",
             _SIZE_LABELS,
             VALID_PIP_SIZES.index(self._config.webcam_size),
         )
@@ -323,8 +323,8 @@ class SettingsWindow(Adw.PreferencesWindow):
         group.add(size_row)
 
         shape_row = _combo_row(
-            "Formato da moldura",
-            "Aplicado via GPU quando suportado",
+            "Frame shape",
+            "Applied via GPU when supported",
             _SHAPE_LABELS,
             VALID_PIP_SHAPES.index(self._config.webcam_shape),
         )
@@ -334,7 +334,7 @@ class SettingsWindow(Adw.PreferencesWindow):
         )
         group.add(shape_row)
 
-        mirror_row = Adw.SwitchRow(title="Espelhar câmera horizontalmente")
+        mirror_row = Adw.SwitchRow(title="Mirror camera horizontally")
         mirror_row.set_active(self._config.webcam_mirror)
         mirror_row.connect("notify::active", lambda r, *_: self._update("webcam_mirror", r.get_active()))
         group.add(mirror_row)
@@ -343,13 +343,13 @@ class SettingsWindow(Adw.PreferencesWindow):
         return page
 
     def _build_shortcuts_page(self) -> Adw.PreferencesPage:
-        page = Adw.PreferencesPage(title="Atalhos", icon_name="preferences-desktop-keyboard-shortcuts-symbolic")
+        page = Adw.PreferencesPage(title="Shortcuts", icon_name="preferences-desktop-keyboard-shortcuts-symbolic")
         group = Adw.PreferencesGroup(
-            title="Atalhos Globais",
-            description="Em Wayland, atalhos globais são gerenciados pelo portal do sistema ou via comando CLI.",
+            title="Global Shortcuts",
+            description="On Wayland, global shortcuts are managed by the system portal or via CLI command.",
         )
         cli_row = Adw.ActionRow(
-            title="Comando para atalho personalizado",
+            title="Command for custom shortcut",
             subtitle="linuxrec --toggle",
         )
         group.add(cli_row)

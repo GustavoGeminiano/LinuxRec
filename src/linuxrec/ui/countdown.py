@@ -22,7 +22,7 @@ class CountdownWindow(Adw.Window):
         on_done: Callable[[], None],
         on_cancel: Callable[[], None],
     ) -> None:
-        super().__init__(title="Iniciando gravação")
+        super().__init__(title="Starting recording")
         self._remaining = max(1, seconds)
         self._on_done = on_done
         self._on_cancel = on_cancel
@@ -40,7 +40,7 @@ class CountdownWindow(Adw.Window):
         box.set_margin_end(24)
         box.set_valign(Gtk.Align.CENTER)
 
-        title = Gtk.Label(label="Gravando em...")
+        title = Gtk.Label(label="Recording in...")
         title.add_css_class("dim-label")
         box.append(title)
 
@@ -48,7 +48,7 @@ class CountdownWindow(Adw.Window):
         self._num_label.add_css_class("title-1")
         box.append(self._num_label)
 
-        cancel_btn = Gtk.Button(label="Cancelar")
+        cancel_btn = Gtk.Button(label="Cancel")
         cancel_btn.add_css_class("pill")
         cancel_btn.connect("clicked", lambda *_: self.cancel())
         box.append(cancel_btn)

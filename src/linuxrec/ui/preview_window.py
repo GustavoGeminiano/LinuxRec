@@ -88,7 +88,7 @@ class PreviewWindow(Adw.ApplicationWindow):
 
         view = Adw.ToolbarView()
         header = Adw.HeaderBar()
-        folder_btn = Gtk.Button(label="Abrir pasta")
+        folder_btn = Gtk.Button(label="Open folder")
         folder_btn.connect("clicked", lambda *_: self._open_folder())
         header.pack_end(folder_btn)
         view.add_top_bar(header)
@@ -113,7 +113,7 @@ class PreviewWindow(Adw.ApplicationWindow):
 
         actions = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=8)
         actions.set_halign(Gtk.Align.END)
-        self._trim_btn = Gtk.Button(label="Cortar (Salvar cópia)")
+        self._trim_btn = Gtk.Button(label="Trim (Save copy)")
         self._trim_btn.add_css_class("suggested-action")
         self._trim_btn.connect("clicked", lambda *_: self._export_trim())
         actions.append(self._trim_btn)
@@ -129,7 +129,7 @@ class PreviewWindow(Adw.ApplicationWindow):
     def _on_range_changed(self, start_s: float, end_s: float) -> None:
         dur = max(0.0, end_s - start_s)
         self._range_label.set_text(
-            f"Início: {start_s:.1f}s  |  Fim: {end_s:.1f}s  |  Duração final: {dur:.1f}s  (Teclas I/O/Espaço)"
+            f"Start: {start_s:.1f}s  |  End: {end_s:.1f}s  |  Final duration: {dur:.1f}s  (Keys I/O/Space)"
         )
 
     def _on_key(self, _ctrl, keyval: int, _kc: int, _st) -> bool:
@@ -156,7 +156,7 @@ class PreviewWindow(Adw.ApplicationWindow):
 
     def _export_trim(self) -> None:
         self._trim_btn.set_sensitive(False)
-        self._trim_btn.set_label("Exportando...")
+        self._trim_btn.set_label("Exporting...")
         start_s, end_s = self._timeline.in_s, self._timeline.out_s
 
         def _worker() -> None:
@@ -170,9 +170,9 @@ class PreviewWindow(Adw.ApplicationWindow):
 
     def _on_trim_done(self, out_path: str, error: str | None) -> bool:
         self._trim_btn.set_sensitive(True)
-        self._trim_btn.set_label("Cortar (Salvar cópia)")
+        self._trim_btn.set_label("Trim (Save copy)")
         if error:
-            self._range_label.set_text(f"Erro ao cortar: {error}")
+            self._range_label.set_text(f"Trim error: {error}")
         else:
-            self._range_label.set_text(f"Salvo em: {Path(out_path).name}")
+            self._range_label.set_text(f"Saved to: {Path(out_path).name}")
         return False

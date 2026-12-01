@@ -162,7 +162,7 @@ class RecordingController(GObject.Object):
             RecordingState.SELECTING_REGION,
             RecordingState.COUNTDOWN,
         ):
-            self.emit("status-message", "Início em andamento")
+            self.emit("status-message", "Starting in progress")
             return "starting_in_progress"
 
         if self._state in (RecordingState.RECORDING, RecordingState.PAUSED):
@@ -170,7 +170,7 @@ class RecordingController(GObject.Object):
             return "stopping"
 
         if self._state == RecordingState.FINALIZING:
-            self.emit("status-message", "Salvando gravação")
+            self.emit("status-message", "Saving recording")
             return "saving"
 
         return "busy"

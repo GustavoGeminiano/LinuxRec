@@ -33,13 +33,13 @@ class ControlWindow(Adw.ApplicationWindow):
 
         toolbar_view = Adw.ToolbarView()
         header = Adw.HeaderBar()
-        settings_btn = Gtk.Button(icon_name="emblem-system-symbolic", tooltip_text="Configurações")
+        settings_btn = Gtk.Button(icon_name="emblem-system-symbolic", tooltip_text="Settings")
         settings_btn.connect("clicked", lambda *_: self._on_open_settings())
         header.pack_end(settings_btn)
         toolbar_view.add_top_bar(header)
 
         self._banner = Adw.Banner(
-            title="Bandeja do sistema indisponível neste ambiente. Use esta janela para gravar."
+            title="System tray unavailable in this environment. Use this window to record."
         )
         self._banner.set_revealed(False)
 
@@ -49,17 +49,17 @@ class ControlWindow(Adw.ApplicationWindow):
         content.set_margin_start(16)
         content.set_margin_end(16)
 
-        self._status_label = Gtk.Label(label="Pronto para gravar (MP4)")
+        self._status_label = Gtk.Label(label="Ready to record (MP4)")
         self._status_label.add_css_class("title-4")
         content.append(self._status_label)
 
         btn_box = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=8, homogeneous=True)
-        self._record_btn = Gtk.Button(label="Gravar")
+        self._record_btn = Gtk.Button(label="Record")
         self._record_btn.add_css_class("suggested-action")
         self._record_btn.add_css_class("pill")
         self._record_btn.connect("clicked", lambda *_: self._controller.toggle_recording())
 
-        self._pause_btn = Gtk.Button(label="Pausar")
+        self._pause_btn = Gtk.Button(label="Pause")
         self._pause_btn.add_css_class("pill")
         self._pause_btn.set_sensitive(False)
         self._pause_btn.connect("clicked", lambda *_: self._controller.toggle_pause())
@@ -91,26 +91,26 @@ class ControlWindow(Adw.ApplicationWindow):
     def _sync_ui(self, state: RecordingState) -> None:
         fmt = self._controller.config.output_format.upper()
         if state == RecordingState.RECORDING:
-            self._status_label.set_text(f"Gravando ({fmt})...")
-            self._record_btn.set_label("Parar")
+            self._status_label.set_text(f"Recording ({fmt})...")
+            self._record_btn.set_label("Stop")
             self._record_btn.remove_css_class("suggested-action")
             self._record_btn.add_css_class("destructive-action")
-            self._pause_btn.set_label("Pausar")
+            self._pause_btn.set_label("Pause")
             self._pause_btn.set_sensitive(True)
         elif state == RecordingState.PAUSED:
-            self._status_label.set_text("Gravação pausada")
-            self._record_btn.set_label("Parar")
-            self._pause_btn.set_label("Retomar")
+            self._status_label.set_text("Recording paused")
+            self._record_btn.set_label("Stop")
+            self._pause_btn.set_label("Resume")
             self._pause_btn.set_sensitive(True)
         elif state == RecordingState.FINALIZING:
-            self._status_label.set_text("Salvando vídeo...")
+            self._status_label.set_text("Saving video...")
             self._record_btn.set_sensitive(False)
             self._pause_btn.set_sensitive(False)
         else:
-            self._status_label.set_text(f"Pronto para gravar ({fmt})")
-            self._record_btn.set_label("Gravar")
+            self._status_label.set_text(f"Ready to record ({fmt})")
+            self._record_btn.set_label("Record")
             self._record_btn.remove_css_class("destructive-action")
             self._record_btn.add_css_class("suggested-action")
             self._record_btn.set_sensitive(True)
-            self._pause_btn.set_label("Pausar")
+            self._pause_btn.set_label("Pause")
             self._pause_btn.set_sensitive(False)

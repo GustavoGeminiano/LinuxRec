@@ -51,7 +51,7 @@ def trim_video(
 ) -> Path:
     """Trim `input_path` between `[start_s, end_s]` into a new file without modifying the original."""
     if end_s <= start_s:
-        raise ValueError("O tempo final do corte deve ser maior que o inicial.")
+        raise ValueError("Trim end time must be greater than start time.")
 
     Gst.init(None)
     out = output_path or build_trimmed_output_path(input_path)
@@ -71,7 +71,7 @@ def trim_video(
     sink = Gst.ElementFactory.make("filesink", "sink")
 
     if not all((src, dec, vconv, venc, mux, sink)):
-        raise RuntimeError("Falha ao criar pipeline de corte GStreamer.")
+        raise RuntimeError("Failed to create GStreamer trim pipeline.")
 
     src.set_property("location", str(input_path))
     sink.set_property("location", str(out))
@@ -117,7 +117,7 @@ def trim_video(
             5 * Gst.SECOND, Gst.MessageType.ASYNC_DONE | Gst.MessageType.ERROR
         )
         if not msg or msg.type == Gst.MessageType.ERROR:
-            raise RuntimeError("Falha ao abrir vídeo para corte.")
+            raise RuntimeError("Failed to open video for trimming.")
 
         start_ns = max(0, int(start_s * Gst.SECOND))
         end_ns = int(end_s * Gst.SECOND)
@@ -131,14 +131,14 @@ def trim_video(
             end_ns,
         )
         if not ok:
-            raise RuntimeError("Falha ao posicionar trecho de corte.")
+            raise RuntimeError("Failed to seek to trim range.")
 
         pipe.set_state(Gst.State.PLAYING)
         done = bus.timed_pop_filtered(
             120 * Gst.SECOND, Gst.MessageType.EOS | Gst.MessageType.ERROR
         )
         if not done or done.type != Gst.MessageType.EOS:
-            raise RuntimeError("Erro ao exportar vídeo cortado.")
+            raise RuntimeError("Error exporting trimmed video.")
     finally:
         pipe.set_state(Gst.State.NULL)
 
