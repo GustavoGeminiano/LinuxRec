@@ -1,12 +1,24 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128">
+  <!-- Flat gray camera diaphragm with black blade seams. -->
+  <circle cx="64" cy="64" r="58" fill="#505050" stroke="#111111" stroke-width="2"/>
+  <g fill="none" stroke="#111111" stroke-width="1.5" stroke-linecap="round">
+    <path d="M96.000 64.000 Q102.971 82.173 106.359 102.140"/>
+    <path d="M83.952 89.019 Q74.090 105.799 60.591 120.898"/>
+    <path d="M56.879 95.198 Q37.611 97.950 17.390 96.810"/>
+    <path d="M35.169 77.884 Q21.003 64.536 9.287 48.016"/>
+    <path d="M35.169 50.116 Q36.773 30.718 42.384 11.258"/>
+    <path d="M56.879 32.802 Q73.045 21.962 91.758 14.216"/>
+    <path d="M83.952 38.981 Q102.506 44.861 120.230 54.662"/>
+  </g>
+  <circle cx="64" cy="64" r="32" fill="#a6a6a6" stroke="#111111" stroke-width="1.5"/>
+  <!-- Faceless penguin bust, cropped by the lens opening. -->
   <defs>
-    <linearGradient id="pauseGrad" x1="0" y1="0" x2="1" y2="1">
-      <stop offset="0%" stop-color="#f9d423"/>
-      <stop offset="100%" stop-color="#e5a50a"/>
-    </linearGradient>
+    <clipPath id="opening"><circle cx="64" cy="64" r="31.25"/></clipPath>
   </defs>
-  <rect x="6" y="8" width="52" height="48" rx="13" fill="#1b1e26" stroke="url(#pauseGrad)" stroke-width="3.5"/>
-  <circle cx="32" cy="32" r="15" fill="none" stroke="url(#pauseGrad)" stroke-width="3"/>
-  <rect x="25.5" y="24" width="4.5" height="16" rx="2" fill="url(#pauseGrad)"/>
-  <rect x="34" y="24" width="4.5" height="16" rx="2" fill="url(#pauseGrad)"/>
+  <g clip-path="url(#opening)">
+    <path d="M40 100 C40 82 45 74 49 67 C51 63 50 58 50 55 C50 45 55 40 64 40 C73 40 78 45 78 55 C78 58 77 63 79 67 C83 74 88 82 88 100Z" fill="#111111"/>
+    <path d="M51 100 V84 C51 72 56 64 64 64 C72 64 77 72 77 84 V100Z" fill="#a6a6a6"/>
+  </g>
+  <circle cx="102" cy="102" r="19" fill="#e5a50a" stroke="#111111" stroke-width="3"/>
+  <path d="M97 94V110 M107 94V110" stroke="#111111" stroke-width="5" stroke-linecap="round"/>
 </svg>

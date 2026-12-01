@@ -1,62 +1,22 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128">
-  <defs>
-    <linearGradient id="bgGrad" x1="0" y1="0" x2="0" y2="1">
-      <stop offset="0%" stop-color="#323643"/>
-      <stop offset="100%" stop-color="#171920"/>
-    </linearGradient>
-    <linearGradient id="rimGrad" x1="0" y1="0" x2="1" y2="1">
-      <stop offset="0%" stop-color="#6e768b" stop-opacity="0.7"/>
-      <stop offset="100%" stop-color="#22252e" stop-opacity="0.3"/>
-    </linearGradient>
-    <linearGradient id="lensGrad" x1="0" y1="0" x2="1" y2="1">
-      <stop offset="0%" stop-color="#454b5c"/>
-      <stop offset="100%" stop-color="#1b1e26"/>
-    </linearGradient>
-    <radialGradient id="glassGrad" cx="40%" cy="35%" r="65%">
-      <stop offset="0%" stop-color="#2d3342"/>
-      <stop offset="65%" stop-color="#14171f"/>
-      <stop offset="100%" stop-color="#0c0e13"/>
-    </radialGradient>
-    <linearGradient id="coralGrad" x1="0" y1="0" x2="1" y2="1">
-      <stop offset="0%" stop-color="#ff5a5f"/>
-      <stop offset="100%" stop-color="#e01b24"/>
-    </linearGradient>
-  </defs>
-
-  <!-- Subtle bottom shadow -->
-  <rect x="10" y="16" width="108" height="102" rx="26" fill="#000000" opacity="0.28"/>
-
-  <!-- Main Libadwaita squircle screen frame -->
-  <rect x="10" y="12" width="108" height="102" rx="26" fill="url(#bgGrad)" stroke="url(#rimGrad)" stroke-width="2"/>
-
-  <!-- Minimalist viewfinder corner brackets (screen capture cue) -->
-  <path d="M24 36 V28 Q24 24 28 24 H36" fill="none" stroke="#8a93a8" stroke-width="2.5" stroke-linecap="round" opacity="0.65"/>
-  <path d="M92 24 H100 Q104 24 104 28 V36" fill="none" stroke="#8a93a8" stroke-width="2.5" stroke-linecap="round" opacity="0.65"/>
-  <path d="M24 90 V98 Q24 102 28 102 H36" fill="none" stroke="#8a93a8" stroke-width="2.5" stroke-linecap="round" opacity="0.65"/>
-  <path d="M92 102 H100 Q104 102 104 98 V90" fill="none" stroke="#8a93a8" stroke-width="2.5" stroke-linecap="round" opacity="0.65"/>
-
-  <!-- Outer camera lens barrel -->
-  <circle cx="64" cy="63" r="34" fill="url(#lensGrad)" stroke="#52586b" stroke-width="1.5"/>
-  <!-- Coral accent shutter ring -->
-  <circle cx="64" cy="63" r="29" fill="none" stroke="url(#coralGrad)" stroke-width="2.5" opacity="0.9"/>
-  <!-- Inner dark glass -->
-  <circle cx="64" cy="63" r="26" fill="url(#glassGrad)"/>
-
-  <!-- Subtle lens reflection -->
-  <path d="M46 47 A23 23 0 0 1 78 44" fill="none" stroke="#ffffff" stroke-width="2" stroke-linecap="round" opacity="0.16"/>
-
-  <!-- Minimalist Tux penguin silhouette inside the lens -->
-  <g transform="translate(64, 64)">
-    <!-- Body + Head silhouette -->
-    <path d="M0 -15 C-6.5 -15 -10 -10 -9.5 -3 C-9 1 -13 5 -12.5 11 C-12 14.5 -8.5 16.5 -5 16.5 H5 C8.5 16.5 12 14.5 12.5 11 C13 5 9 1 9.5 -3 C10 -10 6.5 -15 0 -15 Z" fill="#f6f5f4"/>
-    <!-- Subtle inner dark head/eyes & coral beak -->
-    <circle cx="-3.3" cy="-8.5" r="1.4" fill="#181a20"/>
-    <circle cx="3.3" cy="-8.5" r="1.4" fill="#181a20"/>
-    <path d="M-2.8 -5.2 Q0 -3.2 2.8 -5.2 Q0 -6.4 -2.8 -5.2 Z" fill="#ff5a5f"/>
-    <!-- Minimalist belly shadow -->
-    <path d="M-6.5 3 C-6.5 -1 6.5 -1 6.5 3 C6.5 10 4 14 0 14 C-4 14 -6.5 10 -6.5 3 Z" fill="#d8dce6" opacity="0.45"/>
+  <!-- Flat gray camera diaphragm with black blade seams. -->
+  <circle cx="64" cy="64" r="58" fill="#505050" stroke="#111111" stroke-width="2"/>
+  <g fill="none" stroke="#111111" stroke-width="1.5" stroke-linecap="round">
+    <path d="M96.000 64.000 Q102.971 82.173 106.359 102.140"/>
+    <path d="M83.952 89.019 Q74.090 105.799 60.591 120.898"/>
+    <path d="M56.879 95.198 Q37.611 97.950 17.390 96.810"/>
+    <path d="M35.169 77.884 Q21.003 64.536 9.287 48.016"/>
+    <path d="M35.169 50.116 Q36.773 30.718 42.384 11.258"/>
+    <path d="M56.879 32.802 Q73.045 21.962 91.758 14.216"/>
+    <path d="M83.952 38.981 Q102.506 44.861 120.230 54.662"/>
   </g>
-
-  <!-- REC dot in top-right corner of viewfinder -->
-  <circle cx="96" cy="32" r="5" fill="url(#coralGrad)"/>
+  <circle cx="64" cy="64" r="32" fill="#a6a6a6" stroke="#111111" stroke-width="1.5"/>
+  <!-- Faceless penguin bust, cropped by the lens opening. -->
+  <defs>
+    <clipPath id="opening"><circle cx="64" cy="64" r="31.25"/></clipPath>
+  </defs>
+  <g clip-path="url(#opening)">
+    <path d="M40 100 C40 82 45 74 49 67 C51 63 50 58 50 55 C50 45 55 40 64 40 C73 40 78 45 78 55 C78 58 77 63 79 67 C83 74 88 82 88 100Z" fill="#111111"/>
+    <path d="M51 100 V84 C51 72 56 64 64 64 C72 64 77 72 77 84 V100Z" fill="#a6a6a6"/>
+  </g>
 </svg>
