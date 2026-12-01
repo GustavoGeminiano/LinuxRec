@@ -15,7 +15,7 @@ gi.require_version("Gtk", "4.0")
 gi.require_version("Adw", "1")
 from gi.repository import Adw, Gio, GLib, Gtk
 
-from linuxrec.config import AppConfig
+from linuxrec.config import AppConfig, RegionRect
 from linuxrec.constants import APP_ID, APP_NAME
 from linuxrec.core.controller import RecordingController, RecordingState
 from linuxrec.core.disk_guard import DiskGuard
@@ -30,6 +30,7 @@ from linuxrec.portal.screencast import (
 )
 from linuxrec.tray.sni import StatusNotifierTray
 from linuxrec.ui.control_window import ControlWindow
+from linuxrec.ui.region_selector import RegionSelectorWindow
 from linuxrec.ui.settings_window import SettingsWindow
 
 logger = logging.getLogger(__name__)
@@ -97,6 +98,8 @@ class LinuxRecApp(Adw.Application):
     def _register_actions(self) -> None:
         for name, cb in (
             ("toggle-recording", lambda *_: self.controller.toggle_recording()),
+            ("pause-recording", lambda *_: self.controller.toggle_pause()),
+            ("stop-recording", lambda *_: self.controller.stop_recording()),
             ("open-settings", lambda *_: self.open_settings()),
             ("quit", lambda *_: self.quit_app()),
         ):
@@ -157,10 +160,98 @@ class LinuxRecApp(Adw.Application):
             self.config.portal_restore_token = stream.restore_token
             self.config.save()
 
+        if self.config.capture_mode == "region":
+            self.controller.transition_to(RecordingState.SELECTING_REGION, session_id=session_id)
+            selector = RegionSelectorWindow(
+                texture=None,
+                stream_width=stream.width,
+                stream_height=stream.height,
+                on_selected=lambda rect, lw, lh: self._after_region(
+                    session_id, codecs, stream, rect, lw, lh
+                ),
+                on_cancelled=lambda: self._cancel_before_record(session_id),
+            )
+            selector.present()
+            return
+
+        self._begin_countdown_and_record(session_id, codecs, stream, None, 0, 0)
+
+    def _after_region(
+        self,
+        session_id: int,
+        codecs,
+        stream: ScreenCastStream,
+        rect: RegionRect,
+        logical_w: int,
+        logical_h: int,
+    ) -> None:
+        self.config.last_region = {
+            "x": rect.x,
+            "y": rect.y,
+            "width": rect.width,
+            "height": rect.height,
+        }
+        self.config.save()
+        self._begin_countdown_and_record(session_id, codecs, stream, rect, logical_w, logical_h)
+
+    def _cancel_before_record(self, session_id: int) -> None:
+        self._cleanup_media()
+        self.controller.transition_to(RecordingState.IDLE, session_id=session_id)
+
+    def _begin_countdown_and_record(
+        self,
+        session_id: int,
+        codecs,
+        stream: ScreenCastStream,
+        region: Optional[RegionRect],
+        logical_w: int,
+        logical_h: int,
+    ) -> None:
+        # Minimize open windows so they don't appear in the video
+        if self._settings_win and self._settings_win.is_visible():
+            self._settings_win.minimize()
+        if self._control_win and self._control_win.is_visible():
+            self._control_win.minimize()
+
+        remaining = self.config.countdown_seconds
+        if remaining <= 0:
+            self._start_pipeline_now(session_id, codecs, stream, region, logical_w, logical_h)
+            return
+
+        self.controller.transition_to(RecordingState.COUNTDOWN, session_id=session_id)
+
+        def _tick() -> bool:
+            nonlocal remaining
+            if self.controller.state != RecordingState.COUNTDOWN or self.controller.active_session_id != session_id:
+                return False
+            if remaining <= 0:
+                self._start_pipeline_now(session_id, codecs, stream, region, logical_w, logical_h)
+                return False
+            if self._tray:
+                self._tray.update_state(RecordingState.COUNTDOWN, tooltip=f"{APP_NAME} — Iniciando em {remaining}s...")
+            remaining -= 1
+            return True
+
+        GLib.timeout_add_seconds(1, _tick)
+
+    def _start_pipeline_now(
+        self,
+        session_id: int,
+        codecs,
+        stream: ScreenCastStream,
+        region: Optional[RegionRect],
+        logical_w: int,
+        logical_h: int,
+    ) -> None:
         source = VideoSourceSpec(
             kind="pipewire",
             pipewire_fd=stream.pipewire_fd,
             pipewire_node_id=stream.node_id,
+            stream_width=stream.width,
+            stream_height=stream.height,
+            logical_width=logical_w,
+            logical_height=logical_h,
+            region=region,
         )
         try:
             self._pipeline = RecordingPipeline(
@@ -177,9 +268,17 @@ class LinuxRecApp(Adw.Application):
             )
             self._disk_guard.start()
             self.controller.transition_to(RecordingState.RECORDING, session_id=session_id)
+            self._send_recording_notification()
         except Exception as exc:
             self._cleanup_media()
             self.controller.notify_error(str(exc), session_id=session_id)
+
+    def _send_recording_notification(self) -> None:
+        notif = Gio.Notification.new("Gravando tela")
+        notif.set_body(f"Formato: {self.config.output_format.upper()}")
+        notif.add_button("Pausar / Retomar", "app.pause-recording")
+        notif.add_button("Parar", "app.stop-recording")
+        self.send_notification("recording-active", notif)
 
     def _backend_pause(self, paused: bool) -> None:
         if self._pipeline:

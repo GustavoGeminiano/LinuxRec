@@ -19,6 +19,7 @@ from gi.repository import GLib, Gst
 from linuxrec.config import AppConfig, RegionRect
 from linuxrec.core.disk_guard import can_remux_safely
 from linuxrec.media.encoders import SelectedCodecs, configure_video_encoder_props
+from linuxrec.ui.region_selector import compute_videocrop_bounds
 
 logger = logging.getLogger(__name__)
 
@@ -33,6 +34,10 @@ class VideoSourceSpec:
     x11_display: str = ""
     test_width: int = 1280
     test_height: int = 720
+    stream_width: int = 0
+    stream_height: int = 0
+    logical_width: int = 0
+    logical_height: int = 0
     region: Optional[RegionRect] = None
 
 
@@ -215,7 +220,17 @@ class RecordingPipeline:
         if self.source.region and self.source.region.is_valid:
             crop = Gst.ElementFactory.make("videocrop", "vcrop")
             if crop:
-                # RegionRect stores exact pixel offsets/dimensions; videocrop uses top/left/right/bottom
+                sw = self.source.stream_width or self.source.test_width
+                sh = self.source.stream_height or self.source.test_height
+                lw = self.source.logical_width or sw
+                lh = self.source.logical_height or sh
+                top, left, right, bottom = compute_videocrop_bounds(
+                    self.source.region, sw, sh, lw, lh
+                )
+                crop.set_property("top", top)
+                crop.set_property("left", left)
+                crop.set_property("right", right)
+                crop.set_property("bottom", bottom)
                 elements.append(crop)
 
         elements.extend([convert, rate, caps_fps, valve, queue, enc])
