@@ -46,6 +46,7 @@ class SettingsWindow(Adw.PreferencesWindow):
         self._config = config
         self._vu_bar: Gtk.ProgressBar | None = None
         self._loopback_btn: Gtk.ToggleButton | None = None
+        self._audio_page: Adw.PreferencesPage | None = None
         self._audio_monitor = AudioMonitor(
             on_level=self._on_vu_level,
             on_feedback=self._on_feedback_detected,
@@ -238,7 +239,7 @@ class SettingsWindow(Adw.PreferencesWindow):
         page.add(group)
 
         test_group = Adw.PreferencesGroup(
-            title="Testar Microfone (VU Meter & Me Ouvir)",
+            title="Testar Microfone (VU Meter e Me Ouvir)",
             description="O microfone só fica ativo enquanto esta aba estiver aberta.",
         )
         self._vu_bar = Gtk.ProgressBar()

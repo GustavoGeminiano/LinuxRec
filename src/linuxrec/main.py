@@ -311,11 +311,21 @@ class LinuxRecApp(Adw.Application):
             self._pipeline.set_paused(paused)
 
     def _backend_stop(self, session_id: int) -> None:
+        def _close_portal() -> None:
+            if self._portal:
+                GLib.idle_add(lambda p=self._portal: (p.close(), False)[1])
+                self._portal = None
+
         def _worker() -> None:
             try:
-                final_path = self._pipeline.stop() if self._pipeline else Path("")
+                final_path = (
+                    self._pipeline.stop(on_before_null=_close_portal)
+                    if self._pipeline
+                    else Path("")
+                )
                 GLib.idle_add(self._after_stop, session_id, str(final_path), None)
             except Exception as exc:
+                logger.exception("Error while stopping recording")
                 GLib.idle_add(self._after_stop, session_id, "", str(exc))
 
         threading.Thread(target=_worker, daemon=True).start()

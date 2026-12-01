@@ -437,7 +437,7 @@ class RecordingPipeline:
             if self._audio_valve:
                 self._audio_valve.set_property("drop", False)
 
-    def stop(self, timeout_s: float = 3.0) -> Path:
+    def stop(self, timeout_s: float = 2.0, on_before_null: Optional[Callable[[], None]] = None) -> Path:
         """Send EOS to all sources, drain pipeline, and finalize `.part` into the final output file."""
         if self._stopped:
             return self.final_path
@@ -448,7 +448,7 @@ class RecordingPipeline:
             self.set_paused(False)
 
         if self._pipeline:
-            # Send EOS directly to each live source element so muxer receives EOS promptly
+            logger.info("Sending EOS to live sources...")
             sent_any = False
             for src_name in ("vsrc", "camsrc", "asrc_sys", "asrc_mic", "asrc_test"):
                 elem = self._pipeline.get_by_name(src_name)
@@ -458,16 +458,40 @@ class RecordingPipeline:
             if not sent_any:
                 self._pipeline.send_event(Gst.Event.new_eos())
 
-            self._eos_event.wait(timeout=timeout_s)
+            got_eos = self._eos_event.wait(timeout=timeout_s)
+            logger.info("EOS wait finished (got_eos=%s); tearing down pipeline", got_eos)
+
             pipe = self._pipeline
             self._pipeline = None
-            bus = pipe.get_bus()
-            if self._bus_watch_id:
-                bus.disconnect(self._bus_watch_id)
-                self._bus_watch_id = 0
-            GLib.idle_add(lambda: (bus.remove_signal_watch(), False)[1])
-            pipe.set_state(Gst.State.NULL)
 
+            if on_before_null:
+                on_before_null()
+
+            # Remove bus watch and set NULL on main thread if a main loop is running,
+            # or directly if called from a standalone/headless test without a main loop.
+            done_null = threading.Event()
+
+            def _teardown() -> bool:
+                try:
+                    bus = pipe.get_bus()
+                    if self._bus_watch_id:
+                        bus.disconnect(self._bus_watch_id)
+                        self._bus_watch_id = 0
+                    bus.remove_signal_watch()
+                    pipe.set_state(Gst.State.NULL)
+                finally:
+                    done_null.set()
+                return False
+
+            if GLib.main_depth() > 0 or threading.current_thread() is not threading.main_thread():
+                GLib.idle_add(_teardown)
+                if not done_null.wait(timeout=3.0):
+                    logger.warning("Main-thread teardown timed out; forcing NULL directly")
+                    pipe.set_state(Gst.State.NULL)
+            else:
+                _teardown()
+
+        logger.info("Finalizing recording file: %s", self.final_path)
         return self._finalize_file()
 
     def _finalize_file(self) -> Path:
