@@ -18,6 +18,8 @@ from linuxrec.constants import (
     VALID_PIP_SIZES,
     VALID_QUALITIES,
 )
+from linuxrec.media.audio_monitor import AudioMonitor, record_and_playback_sample
+from linuxrec.media.devices import is_default_sink_headphones, list_devices
 
 _CAPTURE_LABELS = ("Monitor / Tela Inteira", "Janela Específica", "Área / Região")
 _FORMAT_LABELS = ("MP4 (Padrão universal)", "MKV (Resiliente a quedas)", "WebM (Leve / Web)", "MOV (Editores)")
@@ -41,19 +43,38 @@ class SettingsWindow(Adw.PreferencesWindow):
     def __init__(self, app: Adw.Application, config: AppConfig) -> None:
         super().__init__(application=app, title="Configurações — LinuxRec")
         self._config = config
+        self._vu_bar: Gtk.ProgressBar | None = None
+        self._loopback_btn: Gtk.ToggleButton | None = None
+        self._audio_monitor = AudioMonitor(
+            on_level=self._on_vu_level,
+            on_feedback=self._on_feedback_detected,
+            on_loopback_stopped=self._on_loopback_stopped,
+        )
         self.set_default_size(680, 560)
         self.connect("close-request", self._on_close_request)
+        self.connect("notify::visible-page", self._on_page_changed)
 
         self.add(self._build_capture_page())
         self.add(self._build_video_page())
-        self.add(self._build_audio_page())
+        self._audio_page = self._build_audio_page()
+        self.add(self._audio_page)
         self.add(self._build_webcam_page())
         self.add(self._build_shortcuts_page())
 
     def _on_close_request(self, *_args) -> bool:
+        self._audio_monitor.stop()
         self._config.save()
         self.set_visible(False)
         return True
+
+    def _on_page_changed(self, *_args) -> None:
+        if self.get_visible_page() is self._audio_page and self.is_visible():
+            if self._config.record_mic:
+                self._audio_monitor.start(mic_device=self._config.mic_device, loopback=False)
+        else:
+            self._audio_monitor.stop()
+            if self._vu_bar:
+                self._vu_bar.set_fraction(0.0)
 
     def _build_capture_page(self) -> Adw.PreferencesPage:
         page = Adw.PreferencesPage(title="Captura", icon_name="video-display-symbolic")
@@ -174,8 +195,69 @@ class SettingsWindow(Adw.PreferencesWindow):
         mic_row.connect("notify::active", lambda r, *_: self._update("record_mic", r.get_active()))
         group.add(mic_row)
 
+        # Device selector
+        mics = [d for d in list_devices("Audio/Source") if not d.is_monitor]
+        mic_ids = ["default"] + [d.device_id for d in mics]
+        mic_names = ["Padrão do sistema"] + [d.display_name for d in mics]
+        sel_idx = mic_ids.index(self._config.mic_device) if self._config.mic_device in mic_ids else 0
+        mic_dev_row = _combo_row("Dispositivo de microfone", "Microfone ativo", tuple(mic_names), sel_idx)
+        mic_dev_row.connect(
+            "notify::selected",
+            lambda r, *_: self._update("mic_device", mic_ids[r.get_selected()]),
+        )
+        group.add(mic_dev_row)
         page.add(group)
+
+        test_group = Adw.PreferencesGroup(
+            title="Testar Microfone (VU Meter & Me Ouvir)",
+            description="O microfone só fica ativo enquanto esta aba estiver aberta.",
+        )
+        self._vu_bar = Gtk.ProgressBar()
+        self._vu_bar.set_valign(Gtk.Align.CENTER)
+        self._vu_bar.set_size_request(180, -1)
+        vu_row = Adw.ActionRow(title="Nível de entrada (VU Meter)")
+        vu_row.add_suffix(self._vu_bar)
+        test_group.add(vu_row)
+
+        self._loopback_btn = Gtk.ToggleButton(label="Testar / Me ouvir")
+        self._loopback_btn.set_valign(Gtk.Align.CENTER)
+        self._loopback_btn.connect("toggled", self._on_loopback_toggled)
+
+        sample_btn = Gtk.Button(label="Gravar 5s e ouvir")
+        sample_btn.set_valign(Gtk.Align.CENTER)
+        sample_btn.connect("clicked", lambda *_: record_and_playback_sample(self._config.mic_device))
+
+        listen_row = Adw.ActionRow(
+            title="Retorno de áudio (use fones de ouvido)",
+            subtitle="Desliga automaticamente após 60s ou se detectar microfonia",
+        )
+        listen_row.add_suffix(sample_btn)
+        listen_row.add_suffix(self._loopback_btn)
+        test_group.add(listen_row)
+        page.add(test_group)
         return page
+
+    def _on_vu_level(self, level: float) -> bool:
+        if self._vu_bar:
+            self._vu_bar.set_fraction(level)
+        return False
+
+    def _on_loopback_toggled(self, btn: Gtk.ToggleButton) -> None:
+        if btn.get_active():
+            if not is_default_sink_headphones():
+                self.add_toast(Adw.Toast.new("Atenção: use fones de ouvido para evitar microfonia!"))
+            self._audio_monitor.start(mic_device=self._config.mic_device, loopback=True)
+        else:
+            self._audio_monitor.start(mic_device=self._config.mic_device, loopback=False)
+
+    def _on_feedback_detected(self) -> None:
+        if self._loopback_btn:
+            self._loopback_btn.set_active(False)
+        self.add_toast(Adw.Toast.new("Microfonia detectada — retorno desligado automaticamente."))
+
+    def _on_loopback_stopped(self) -> None:
+        if self._loopback_btn and self._loopback_btn.get_active():
+            self._loopback_btn.set_active(False)
 
     def _build_webcam_page(self) -> Adw.PreferencesPage:
         page = Adw.PreferencesPage(title="Webcam", icon_name="camera-web-symbolic")
