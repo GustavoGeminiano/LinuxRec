@@ -32,6 +32,7 @@ from linuxrec.portal.screencast import (
 from linuxrec.portal.shortcuts import GlobalShortcutsManager
 from linuxrec.tray.sni import StatusNotifierTray
 from linuxrec.ui.control_window import ControlWindow
+from linuxrec.ui.preview_window import PreviewWindow
 from linuxrec.ui.region_selector import RegionSelectorWindow
 from linuxrec.ui.settings_window import SettingsWindow
 
@@ -111,6 +112,15 @@ class LinuxRecApp(Adw.Application):
             ("quit", lambda *_: self.quit_app()),
         ):
             action = Gio.SimpleAction.new(name, None)
+            action.connect("activate", cb)
+            self.add_action(action)
+
+        for name, cb in (
+            ("open-file", lambda _a, p: Gio.AppInfo.launch_default_for_uri(Path(p.unpack()).as_uri(), None)),
+            ("open-folder", lambda _a, p: Gio.AppInfo.launch_default_for_uri(Path(p.unpack()).parent.as_uri(), None)),
+            ("trim-file", lambda _a, p: self.open_preview(Path(p.unpack()))),
+        ):
+            action = Gio.SimpleAction.new(name, GLib.VariantType.new("s"))
             action.connect("activate", cb)
             self.add_action(action)
 
@@ -356,6 +366,10 @@ class LinuxRecApp(Adw.Application):
             self._settings_win = SettingsWindow(self, self.config)
         self._settings_win.present()
 
+    def open_preview(self, video_path: Path) -> None:
+        if video_path.exists():
+            PreviewWindow(self, video_path).present()
+
     def _on_tray_watcher_changed(self, available: bool) -> None:
         if not available:
             win = self._ensure_control_window()
@@ -369,9 +383,17 @@ class LinuxRecApp(Adw.Application):
             self._tray.update_state(RecordingState(new_state))
 
     def _on_recording_finished(self, _ctrl: RecordingController, path: str) -> None:
+        self.withdraw_notification("recording-active")
         notif = Gio.Notification.new("Gravação salva")
         notif.set_body(os.path.basename(path) or path)
+        if path:
+            v = GLib.Variant("s", path)
+            notif.add_button_with_target("Abrir", "app.open-file", v)
+            notif.add_button_with_target("Cortar", "app.trim-file", v)
+            notif.add_button_with_target("Pasta", "app.open-folder", v)
         self.send_notification("recording-saved", notif)
+        if self.config.open_preview_on_stop and path:
+            self.open_preview(Path(path))
 
     def _on_error_occurred(self, _ctrl: RecordingController, message: str) -> None:
         notif = Gio.Notification.new("Erro no LinuxRec")
