@@ -190,6 +190,8 @@ class RecordingPipeline:
     def build_and_start(self) -> None:
         """Construct the GStreamer pipeline and transition to PLAYING."""
         pipe = Gst.Pipeline.new("linuxrec-pipeline")
+        # Always use monotonic system clock so a mute/stalled pulsesrc never freezes the pipeline clock
+        pipe.use_clock(Gst.SystemClock.obtain())
         mux = Gst.ElementFactory.make(self.codecs.profile.muxer, "mux")
         sink = Gst.ElementFactory.make("filesink", "sink")
         if not mux or not sink:
@@ -378,22 +380,33 @@ class RecordingPipeline:
         else:
             added_any = False
             pipe.add(mixer)
+            if mixer.find_property("latency") is not None:
+                mixer.set_property("latency", 100_000_000)  # 100 ms
+
+            def _add_audio_source(name: str, device: str) -> None:
+                nonlocal added_any
+                asrc = Gst.ElementFactory.make("pulsesrc", name)
+                aq = Gst.ElementFactory.make("queue", f"{name}_q")
+                if not asrc or not aq:
+                    return
+                if asrc.find_property("provide-clock") is not None:
+                    asrc.set_property("provide-clock", False)
+                if device and device != "default":
+                    asrc.set_property("device", device)
+                aq.set_property("max-size-buffers", 0)
+                aq.set_property("max-size-bytes", 0)
+                aq.set_property("max-size-time", 2_000_000_000)
+                aq.set_property("leaky", 2)  # downstream
+                pipe.add(asrc)
+                pipe.add(aq)
+                asrc.link(aq)
+                aq.link(mixer)
+                added_any = True
+
             if self.config.record_system_audio:
-                sys_src = Gst.ElementFactory.make("pulsesrc", "asrc_sys")
-                if sys_src:
-                    if self.config.system_audio_device:
-                        sys_src.set_property("device", self.config.system_audio_device)
-                    pipe.add(sys_src)
-                    sys_src.link(mixer)
-                    added_any = True
+                _add_audio_source("asrc_sys", self.config.system_audio_device)
             if self.config.record_mic:
-                mic_src = Gst.ElementFactory.make("pulsesrc", "asrc_mic")
-                if mic_src:
-                    if self.config.mic_device and self.config.mic_device != "default":
-                        mic_src.set_property("device", self.config.mic_device)
-                    pipe.add(mic_src)
-                    mic_src.link(mixer)
-                    added_any = True
+                _add_audio_source("asrc_mic", self.config.mic_device)
             if not added_any:
                 pipe.remove(mixer)
                 return
@@ -448,15 +461,29 @@ class RecordingPipeline:
             self.set_paused(False)
 
         if self._pipeline:
-            logger.info("Sending EOS to live sources...")
-            sent_any = False
+            logger.info("Sending EOS to downstream branch pads...")
+            eos_threads: list[threading.Thread] = []
             for src_name in ("vsrc", "camsrc", "asrc_sys", "asrc_mic", "asrc_test"):
                 elem = self._pipeline.get_by_name(src_name)
                 if elem is not None:
-                    elem.send_event(Gst.Event.new_eos())
-                    sent_any = True
-            if not sent_any:
-                self._pipeline.send_event(Gst.Event.new_eos())
+                    src_pad = elem.get_static_pad("src")
+                    target = (src_pad.get_peer() if src_pad else None) or elem
+                    t = threading.Thread(
+                        target=lambda tgt=target: tgt.send_event(Gst.Event.new_eos()),
+                        daemon=True,
+                    )
+                    t.start()
+                    eos_threads.append(t)
+            if not eos_threads:
+                t = threading.Thread(
+                    target=lambda: self._pipeline.send_event(Gst.Event.new_eos()),
+                    daemon=True,
+                )
+                t.start()
+                eos_threads.append(t)
+
+            for t in eos_threads:
+                t.join(timeout=1.0)
 
             got_eos = self._eos_event.wait(timeout=timeout_s)
             logger.info("EOS wait finished (got_eos=%s); tearing down pipeline", got_eos)
@@ -467,29 +494,12 @@ class RecordingPipeline:
             if on_before_null:
                 on_before_null()
 
-            # Remove bus watch and set NULL on main thread if a main loop is running,
-            # or directly if called from a standalone/headless test without a main loop.
-            done_null = threading.Event()
-
-            def _teardown() -> bool:
-                try:
-                    bus = pipe.get_bus()
-                    if self._bus_watch_id:
-                        bus.disconnect(self._bus_watch_id)
-                        self._bus_watch_id = 0
-                    bus.remove_signal_watch()
-                    pipe.set_state(Gst.State.NULL)
-                finally:
-                    done_null.set()
-                return False
-
-            if GLib.main_depth() > 0 or threading.current_thread() is not threading.main_thread():
-                GLib.idle_add(_teardown)
-                if not done_null.wait(timeout=3.0):
-                    logger.warning("Main-thread teardown timed out; forcing NULL directly")
-                    pipe.set_state(Gst.State.NULL)
-            else:
-                _teardown()
+            bus = pipe.get_bus()
+            if self._bus_watch_id:
+                bus.disconnect(self._bus_watch_id)
+                self._bus_watch_id = 0
+            GLib.idle_add(lambda b=bus: (b.remove_signal_watch(), False)[1])
+            pipe.set_state(Gst.State.NULL)
 
         logger.info("Finalizing recording file: %s", self.final_path)
         return self._finalize_file()
