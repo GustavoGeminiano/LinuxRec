@@ -3,18 +3,31 @@
 from __future__ import annotations
 
 import logging
+import os
 import sys
+import threading
+from pathlib import Path
 from typing import Optional
 
 import gi
 
 gi.require_version("Gtk", "4.0")
 gi.require_version("Adw", "1")
-from gi.repository import Adw, Gio, GLib
+from gi.repository import Adw, Gio, GLib, Gtk
 
 from linuxrec.config import AppConfig
 from linuxrec.constants import APP_ID, APP_NAME
 from linuxrec.core.controller import RecordingController, RecordingState
+from linuxrec.core.disk_guard import DiskGuard
+from linuxrec.media.encoders import select_codecs
+from linuxrec.media.pipeline import RecordingPipeline, VideoSourceSpec, find_orphan_parts
+from linuxrec.media.preflight import PreflightResult, format_doctor_report, run_preflight
+from linuxrec.portal.screencast import (
+    SOURCE_MONITOR,
+    SOURCE_WINDOW,
+    ScreenCastPortal,
+    ScreenCastStream,
+)
 from linuxrec.tray.sni import StatusNotifierTray
 from linuxrec.ui.control_window import ControlWindow
 from linuxrec.ui.settings_window import SettingsWindow
@@ -23,7 +36,7 @@ logger = logging.getLogger(__name__)
 
 
 class LinuxRecApp(Adw.Application):
-    """Single-instance GTK4/Libadwaita application with SNI tray and CLI IPC."""
+    """Single-instance GTK4/Libadwaita application with SNI tray, portal, and pipeline."""
 
     def __init__(self) -> None:
         super().__init__(
@@ -35,6 +48,10 @@ class LinuxRecApp(Adw.Application):
         self._tray: Optional[StatusNotifierTray] = None
         self._control_win: Optional[ControlWindow] = None
         self._settings_win: Optional[SettingsWindow] = None
+        self._preflight: Optional[PreflightResult] = None
+        self._portal: Optional[ScreenCastPortal] = None
+        self._pipeline: Optional[RecordingPipeline] = None
+        self._disk_guard: Optional[DiskGuard] = None
         self._held = False
 
         self.add_main_option(
@@ -57,6 +74,16 @@ class LinuxRecApp(Adw.Application):
             self._held = True
 
         self._register_actions()
+        self.controller.set_backend_hooks(
+            on_start=self._backend_start,
+            on_pause=self._backend_pause,
+            on_stop=self._backend_stop,
+            on_inhibit=self._backend_inhibit,
+        )
+        self.controller.connect("state-changed", self._on_state_changed)
+        self.controller.connect("recording-finished", self._on_recording_finished)
+        self.controller.connect("error-occurred", self._on_error_occurred)
+
         self._tray = StatusNotifierTray(
             on_toggle=lambda: self.activate_action("toggle-recording", None),
             on_pause=lambda: self.controller.toggle_pause(),
@@ -65,7 +92,7 @@ class LinuxRecApp(Adw.Application):
             on_watcher_changed=self._on_tray_watcher_changed,
         )
         self._tray.start()
-        self.controller.connect("state-changed", self._on_state_changed)
+        self._check_orphan_parts()
 
     def _register_actions(self) -> None:
         for name, cb in (
@@ -83,7 +110,8 @@ class LinuxRecApp(Adw.Application):
     def do_command_line(self, command_line: Gio.ApplicationCommandLine) -> int:
         opts = command_line.get_options_dict()
         if opts.contains("doctor"):
-            command_line.print_literal(f"{APP_NAME} preflight: OK (Checkpoint 1 base)\n")
+            self._preflight = run_preflight()
+            command_line.print_literal(format_doctor_report(self._preflight) + "\n")
             return 0
         if opts.contains("toggle"):
             result = self.controller.toggle_recording()
@@ -94,6 +122,113 @@ class LinuxRecApp(Adw.Application):
             return 0
         self.activate()
         return 0
+
+    def _ensure_preflight(self) -> PreflightResult:
+        if self._preflight is None:
+            self._preflight = run_preflight()
+        return self._preflight
+
+    def _backend_start(self, session_id: int) -> None:
+        try:
+            preflight = self._ensure_preflight()
+            codecs = select_codecs(
+                self.config.output_format,
+                preflight,
+                hardware_accel=self.config.hardware_accel,
+            )
+        except Exception as exc:
+            self.controller.notify_error(str(exc), session_id=session_id)
+            return
+
+        src_types = SOURCE_WINDOW if self.config.capture_mode == "window" else SOURCE_MONITOR
+        self._portal = ScreenCastPortal()
+        self._portal.start_screencast(
+            source_types=src_types,
+            show_cursor=self.config.show_cursor,
+            restore_token=self.config.portal_restore_token,
+            on_ready=lambda stream: self._on_portal_ready(session_id, codecs, stream),
+            on_cancelled=lambda: self.controller.transition_to(RecordingState.IDLE, session_id=session_id),
+            on_error=lambda err: self.controller.notify_error(err, session_id=session_id),
+            on_session_closed=lambda: self.controller.stop_recording(session_id=session_id),
+        )
+
+    def _on_portal_ready(self, session_id: int, codecs, stream: ScreenCastStream) -> None:
+        if stream.restore_token and stream.restore_token != self.config.portal_restore_token:
+            self.config.portal_restore_token = stream.restore_token
+            self.config.save()
+
+        source = VideoSourceSpec(
+            kind="pipewire",
+            pipewire_fd=stream.pipewire_fd,
+            pipewire_node_id=stream.node_id,
+        )
+        try:
+            self._pipeline = RecordingPipeline(
+                self.config,
+                codecs,
+                source,
+                on_eos=lambda path: self.controller.notify_finished(str(path), session_id=session_id),
+                on_error=lambda err: self.controller.notify_error(err, session_id=session_id),
+            )
+            self._pipeline.build_and_start()
+            self._disk_guard = DiskGuard(
+                Path(self.config.output_dir),
+                on_low_disk=lambda: self.controller.stop_recording(session_id=session_id),
+            )
+            self._disk_guard.start()
+            self.controller.transition_to(RecordingState.RECORDING, session_id=session_id)
+        except Exception as exc:
+            self._cleanup_media()
+            self.controller.notify_error(str(exc), session_id=session_id)
+
+    def _backend_pause(self, paused: bool) -> None:
+        if self._pipeline:
+            self._pipeline.set_paused(paused)
+
+    def _backend_stop(self, session_id: int) -> None:
+        def _worker() -> None:
+            try:
+                final_path = self._pipeline.stop() if self._pipeline else Path("")
+                GLib.idle_add(self._after_stop, session_id, str(final_path), None)
+            except Exception as exc:
+                GLib.idle_add(self._after_stop, session_id, "", str(exc))
+
+        threading.Thread(target=_worker, daemon=True).start()
+
+    def _after_stop(self, session_id: int, final_path: str, error: Optional[str]) -> bool:
+        self._cleanup_media()
+        if error:
+            self.controller.notify_error(error, session_id=session_id)
+        else:
+            self.controller.notify_finished(final_path, session_id=session_id)
+        return False
+
+    def _cleanup_media(self) -> None:
+        if self._disk_guard:
+            self._disk_guard.stop()
+            self._disk_guard = None
+        if self._portal:
+            self._portal.close()
+            self._portal = None
+        self._pipeline = None
+
+    def _backend_inhibit(self, active: bool) -> int:
+        if active:
+            return self.inhibit(
+                self._control_win or self._settings_win,
+                Gtk.ApplicationInhibitFlags.IDLE | Gtk.ApplicationInhibitFlags.SUSPEND,
+                "Gravação de tela em andamento",
+            )
+        return 0
+
+    def _check_orphan_parts(self) -> None:
+        orphans = find_orphan_parts(Path(self.config.output_dir))
+        if orphans:
+            notif = Gio.Notification.new("Gravação anterior encontrada")
+            notif.set_body(
+                f"Arquivo temporário recuperável em {orphans[-1].name}."
+            )
+            self.send_notification("orphan-part", notif)
 
     def _ensure_control_window(self) -> ControlWindow:
         if self._control_win is None:
@@ -117,7 +252,18 @@ class LinuxRecApp(Adw.Application):
         if self._tray:
             self._tray.update_state(RecordingState(new_state))
 
+    def _on_recording_finished(self, _ctrl: RecordingController, path: str) -> None:
+        notif = Gio.Notification.new("Gravação salva")
+        notif.set_body(os.path.basename(path) or path)
+        self.send_notification("recording-saved", notif)
+
+    def _on_error_occurred(self, _ctrl: RecordingController, message: str) -> None:
+        notif = Gio.Notification.new("Erro no LinuxRec")
+        notif.set_body(message)
+        self.send_notification("recording-error", notif)
+
     def quit_app(self) -> None:
+        self._cleanup_media()
         if self._tray:
             self._tray.stop()
         if self._held:
