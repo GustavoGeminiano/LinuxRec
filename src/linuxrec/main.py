@@ -22,12 +22,14 @@ from linuxrec.core.disk_guard import DiskGuard
 from linuxrec.media.encoders import select_codecs
 from linuxrec.media.pipeline import RecordingPipeline, VideoSourceSpec, find_orphan_parts
 from linuxrec.media.preflight import PreflightResult, format_doctor_report, run_preflight
+from linuxrec.media.x11_source import can_use_x11_fallback
 from linuxrec.portal.screencast import (
     SOURCE_MONITOR,
     SOURCE_WINDOW,
     ScreenCastPortal,
     ScreenCastStream,
 )
+from linuxrec.portal.shortcuts import GlobalShortcutsManager
 from linuxrec.tray.sni import StatusNotifierTray
 from linuxrec.ui.control_window import ControlWindow
 from linuxrec.ui.region_selector import RegionSelectorWindow
@@ -93,6 +95,11 @@ class LinuxRecApp(Adw.Application):
             on_watcher_changed=self._on_tray_watcher_changed,
         )
         self._tray.start()
+        self._shortcuts = GlobalShortcutsManager(
+            on_toggle=lambda: self.activate_action("toggle-recording", None),
+            on_pause=lambda: self.controller.toggle_pause(),
+        )
+        self._shortcuts.bind()
         self._check_orphan_parts()
 
     def _register_actions(self) -> None:
@@ -151,9 +158,17 @@ class LinuxRecApp(Adw.Application):
             restore_token=self.config.portal_restore_token,
             on_ready=lambda stream: self._on_portal_ready(session_id, codecs, stream),
             on_cancelled=lambda: self.controller.transition_to(RecordingState.IDLE, session_id=session_id),
-            on_error=lambda err: self.controller.notify_error(err, session_id=session_id),
+            on_error=lambda err: self._on_portal_error(session_id, codecs, err),
             on_session_closed=lambda: self.controller.stop_recording(session_id=session_id),
         )
+
+    def _on_portal_error(self, session_id: int, codecs, err: str) -> None:
+        if can_use_x11_fallback():
+            logger.info("Portal unavailable under X11 (%s); falling back to ximagesrc.", err)
+            stream = ScreenCastStream(node_id=0, pipewire_fd=-1, width=0, height=0, session_handle="")
+            self._begin_countdown_and_record(session_id, codecs, stream, None, 0, 0, source_kind="x11")
+            return
+        self.controller.notify_error(err, session_id=session_id)
 
     def _on_portal_ready(self, session_id: int, codecs, stream: ScreenCastStream) -> None:
         if stream.restore_token and stream.restore_token != self.config.portal_restore_token:
@@ -206,6 +221,7 @@ class LinuxRecApp(Adw.Application):
         region: Optional[RegionRect],
         logical_w: int,
         logical_h: int,
+        source_kind: str = "pipewire",
     ) -> None:
         # Minimize open windows so they don't appear in the video
         if self._settings_win and self._settings_win.is_visible():
@@ -215,7 +231,7 @@ class LinuxRecApp(Adw.Application):
 
         remaining = self.config.countdown_seconds
         if remaining <= 0:
-            self._start_pipeline_now(session_id, codecs, stream, region, logical_w, logical_h)
+            self._start_pipeline_now(session_id, codecs, stream, region, logical_w, logical_h, source_kind)
             return
 
         self.controller.transition_to(RecordingState.COUNTDOWN, session_id=session_id)
@@ -225,7 +241,7 @@ class LinuxRecApp(Adw.Application):
             if self.controller.state != RecordingState.COUNTDOWN or self.controller.active_session_id != session_id:
                 return False
             if remaining <= 0:
-                self._start_pipeline_now(session_id, codecs, stream, region, logical_w, logical_h)
+                self._start_pipeline_now(session_id, codecs, stream, region, logical_w, logical_h, source_kind)
                 return False
             if self._tray:
                 self._tray.update_state(RecordingState.COUNTDOWN, tooltip=f"{APP_NAME} — Iniciando em {remaining}s...")
@@ -242,9 +258,10 @@ class LinuxRecApp(Adw.Application):
         region: Optional[RegionRect],
         logical_w: int,
         logical_h: int,
+        source_kind: str = "pipewire",
     ) -> None:
         source = VideoSourceSpec(
-            kind="pipewire",
+            kind=source_kind,
             pipewire_fd=stream.pipewire_fd,
             pipewire_node_id=stream.node_id,
             stream_width=stream.width,

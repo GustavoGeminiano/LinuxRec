@@ -19,6 +19,7 @@ from gi.repository import GLib, Gst
 from linuxrec.config import AppConfig, RegionRect
 from linuxrec.core.disk_guard import can_remux_safely
 from linuxrec.media.encoders import SelectedCodecs, configure_video_encoder_props
+from linuxrec.portal.camera import make_webcam_element
 from linuxrec.ui.region_selector import compute_videocrop_bounds
 
 logger = logging.getLogger(__name__)
@@ -124,6 +125,28 @@ def _gst_quote(val: str) -> str:
     return f'"{escaped}"'
 
 
+def compute_pip_geometry(
+    stream_w: int,
+    stream_h: int,
+    corner: str,
+    size: str,
+    margin: int = 24,
+) -> tuple[int, int, int, int]:
+    """Compute `(xpos, ypos, width, height)` for the webcam PiP overlay."""
+    scale = {"small": 0.15, "medium": 0.22, "large": 0.30}.get(size, 0.22)
+    pip_w = max(64, int(round(stream_w * scale)) & ~1)
+    pip_h = max(48, int(round(pip_w * 9 / 16)) & ~1)
+    if "left" in corner:
+        xpos = margin
+    else:
+        xpos = max(0, stream_w - pip_w - margin)
+    if "top" in corner:
+        ypos = margin
+    else:
+        ypos = max(0, stream_h - pip_h - margin)
+    return (xpos, ypos, pip_w, pip_h)
+
+
 class RecordingPipeline:
     """Manages a live GStreamer recording pipeline with `.part` crash-safety and pause support."""
 
@@ -134,6 +157,7 @@ class RecordingPipeline:
         source: VideoSourceSpec,
         *,
         include_audio_test: bool = False,
+        include_webcam_test: bool = False,
         on_eos: Optional[Callable[[Path], None]] = None,
         on_error: Optional[Callable[[str], None]] = None,
     ) -> None:
@@ -142,6 +166,7 @@ class RecordingPipeline:
         self.codecs = codecs
         self.source = source
         self.include_audio_test = include_audio_test
+        self.include_webcam_test = include_webcam_test
         self._on_eos = on_eos
         self._on_error = on_error
 
@@ -233,12 +258,64 @@ class RecordingPipeline:
                 crop.set_property("bottom", bottom)
                 elements.append(crop)
 
-        elements.extend([convert, rate, caps_fps, valve, queue, enc])
-        for el in elements:
-            pipe.add(el)
-        for a, b in zip(elements, elements[1:]):
-            if not a.link(b):
-                raise RuntimeError(f"Falha ao linkar {a.get_name()} -> {b.get_name()}")
+        elements.extend([convert, rate, caps_fps])
+
+        use_pip = self.config.webcam_enabled or self.include_webcam_test
+        if use_pip:
+            comp = Gst.ElementFactory.make("compositor", "vcomp")
+            cam_src = make_webcam_element(
+                self.config.webcam_device, use_test_source=self.include_webcam_test
+            )
+            if comp and cam_src:
+                for el in elements:
+                    pipe.add(el)
+                for a, b in zip(elements, elements[1:]):
+                    a.link(b)
+                pipe.add(comp)
+                elements[-1].link(comp)
+
+                sw = self.source.stream_width or self.source.test_width or 1280
+                sh = self.source.stream_height or self.source.test_height or 720
+                xpos, ypos, pip_w, pip_h = compute_pip_geometry(
+                    sw, sh, self.config.webcam_corner, self.config.webcam_size
+                )
+                cam_conv = Gst.ElementFactory.make("videoconvert", "camconv")
+                cam_scale = Gst.ElementFactory.make("videoscale", "camscale")
+                cam_caps = Gst.ElementFactory.make("capsfilter", "camcaps")
+                cam_caps.set_property(
+                    "caps",
+                    Gst.Caps.from_string(f"video/x-raw,width={pip_w},height={pip_h}"),
+                )
+                cam_chain = [cam_src, cam_conv, cam_scale, cam_caps]
+                if self.config.webcam_mirror:
+                    flip = Gst.ElementFactory.make("videoflip", "camflip")
+                    if flip:
+                        flip.set_property("method", "horizontal-flip")
+                        cam_chain.insert(2, flip)
+                for cel in cam_chain:
+                    pipe.add(cel)
+                for a, b in zip(cam_chain, cam_chain[1:]):
+                    a.link(b)
+                cam_pad = comp.get_request_pad("sink_%u")
+                cam_chain[-1].get_static_pad("src").link(cam_pad)
+                cam_pad.set_property("xpos", xpos)
+                cam_pad.set_property("ypos", ypos)
+
+                tail = [comp, valve, queue, enc]
+                for el in (valve, queue, enc):
+                    pipe.add(el)
+                for a, b in zip(tail, tail[1:]):
+                    a.link(b)
+            else:
+                use_pip = False
+
+        if not use_pip:
+            elements.extend([valve, queue, enc])
+            for el in elements:
+                pipe.add(el)
+            for a, b in zip(elements, elements[1:]):
+                if not a.link(b):
+                    raise RuntimeError(f"Falha ao linkar {a.get_name()} -> {b.get_name()}")
 
         # Link encoder (with parser for H.264 if available) to muxer
         if self.codecs.profile.fmt in ("mp4", "mov", "mkv") and "264" in self.codecs.video_encoder:
