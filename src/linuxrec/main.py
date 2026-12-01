@@ -32,6 +32,7 @@ from linuxrec.portal.screencast import (
 from linuxrec.portal.shortcuts import GlobalShortcutsManager
 from linuxrec.tray.sni import StatusNotifierTray
 from linuxrec.ui.control_window import ControlWindow
+from linuxrec.ui.countdown import CountdownWindow
 from linuxrec.ui.preview_window import PreviewWindow
 from linuxrec.ui.region_selector import RegionSelectorWindow
 from linuxrec.ui.settings_window import SettingsWindow
@@ -246,20 +247,17 @@ class LinuxRecApp(Adw.Application):
             return
 
         self.controller.transition_to(RecordingState.COUNTDOWN, session_id=session_id)
+        if self._tray:
+            self._tray.update_state(RecordingState.COUNTDOWN, tooltip=f"{APP_NAME} — Iniciando em {remaining}s...")
 
-        def _tick() -> bool:
-            nonlocal remaining
-            if self.controller.state != RecordingState.COUNTDOWN or self.controller.active_session_id != session_id:
-                return False
-            if remaining <= 0:
-                self._start_pipeline_now(session_id, codecs, stream, region, logical_w, logical_h, source_kind)
-                return False
-            if self._tray:
-                self._tray.update_state(RecordingState.COUNTDOWN, tooltip=f"{APP_NAME} — Iniciando em {remaining}s...")
-            remaining -= 1
-            return True
-
-        GLib.timeout_add_seconds(1, _tick)
+        countdown = CountdownWindow(
+            remaining,
+            on_done=lambda: self._start_pipeline_now(
+                session_id, codecs, stream, region, logical_w, logical_h, source_kind
+            ),
+            on_cancel=lambda: self._cancel_before_record(session_id),
+        )
+        countdown.start()
 
     def _start_pipeline_now(
         self,
@@ -386,7 +384,7 @@ class LinuxRecApp(Adw.Application):
     def _on_recording_finished(self, _ctrl: RecordingController, path: str) -> None:
         self.withdraw_notification("recording-active")
         notif = Gio.Notification.new("Gravação salva")
-        notif.set_body(os.path.basename(path) or path)
+        notif.set_body(path or "Vídeo salvo")
         if path:
             v = GLib.Variant("s", path)
             notif.add_button_with_target("Abrir", "app.open-file", v)

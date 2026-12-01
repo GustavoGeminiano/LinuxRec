@@ -6,7 +6,8 @@ import gi
 
 gi.require_version("Gtk", "4.0")
 gi.require_version("Adw", "1")
-from gi.repository import Adw, Gtk
+gi.require_version("Gio", "2.0")
+from gi.repository import Adw, Gio, Gtk
 
 from linuxrec.config import AppConfig
 from linuxrec.constants import (
@@ -166,11 +167,39 @@ class SettingsWindow(Adw.PreferencesWindow):
         )
         group.add(hw_row)
 
-        dir_row = Adw.ActionRow(title="Pasta de destino", subtitle=self._config.output_dir)
-        group.add(dir_row)
+        self._dir_row = Adw.ActionRow(title="Pasta de destino", subtitle=self._config.output_dir)
+        choose_btn = Gtk.Button(label="Escolher pasta...")
+        choose_btn.set_valign(Gtk.Align.CENTER)
+        choose_btn.connect("clicked", lambda *_: self._choose_output_folder())
+        open_btn = Gtk.Button(icon_name="folder-open-symbolic", tooltip_text="Abrir pasta")
+        open_btn.set_valign(Gtk.Align.CENTER)
+        open_btn.connect("clicked", lambda *_: self._open_output_folder())
+        self._dir_row.add_suffix(choose_btn)
+        self._dir_row.add_suffix(open_btn)
+        group.add(self._dir_row)
 
         page.add(group)
         return page
+
+    def _choose_output_folder(self) -> None:
+        dialog = Gtk.FileDialog(title="Escolher pasta para salvar vídeos")
+        dialog.select_folder(self, None, self._on_folder_selected)
+
+    def _on_folder_selected(self, dialog: Gtk.FileDialog, result: Gio.AsyncResult) -> None:
+        try:
+            folder = dialog.select_folder_finish(result)
+            if folder and folder.get_path():
+                path = folder.get_path()
+                self._update("output_dir", path)
+                self._dir_row.set_subtitle(path)
+        except Exception:
+            pass
+
+    def _open_output_folder(self) -> None:
+        from pathlib import Path
+        out = Path(self._config.output_dir)
+        out.mkdir(parents=True, exist_ok=True)
+        Gio.AppInfo.launch_default_for_uri(out.as_uri(), None)
 
     def _build_audio_page(self) -> Adw.PreferencesPage:
         page = Adw.PreferencesPage(title="Áudio", icon_name="audio-input-microphone-symbolic")
