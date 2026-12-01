@@ -58,6 +58,7 @@ def find_orphan_parts(output_dir: Path) -> list[Path]:
 
 def remux_to_faststart(part_path: Path, final_path: Path, muxer_name: str = "mp4mux") -> Path:
     """Two-stage remux: `.part` -> `.remux.tmp` (faststart) -> atomic `os.replace`."""
+    Gst.init(None)
     remux_tmp = final_path.with_name(f".{final_path.name}.remux.tmp")
     if remux_tmp.exists():
         remux_tmp.unlink()
@@ -436,8 +437,8 @@ class RecordingPipeline:
             if self._audio_valve:
                 self._audio_valve.set_property("drop", False)
 
-    def stop(self, timeout_s: float = 15.0) -> Path:
-        """Send EOS, drain pipeline, and finalize `.part` into the final output file."""
+    def stop(self, timeout_s: float = 3.0) -> Path:
+        """Send EOS to all sources, drain pipeline, and finalize `.part` into the final output file."""
         if self._stopped:
             return self.final_path
         self._stopped = True
@@ -447,15 +448,25 @@ class RecordingPipeline:
             self.set_paused(False)
 
         if self._pipeline:
-            self._pipeline.send_event(Gst.Event.new_eos())
+            # Send EOS directly to each live source element so muxer receives EOS promptly
+            sent_any = False
+            for src_name in ("vsrc", "camsrc", "asrc_sys", "asrc_mic", "asrc_test"):
+                elem = self._pipeline.get_by_name(src_name)
+                if elem is not None:
+                    elem.send_event(Gst.Event.new_eos())
+                    sent_any = True
+            if not sent_any:
+                self._pipeline.send_event(Gst.Event.new_eos())
+
             self._eos_event.wait(timeout=timeout_s)
-            bus = self._pipeline.get_bus()
+            pipe = self._pipeline
+            self._pipeline = None
+            bus = pipe.get_bus()
             if self._bus_watch_id:
                 bus.disconnect(self._bus_watch_id)
                 self._bus_watch_id = 0
-            bus.remove_signal_watch()
-            self._pipeline.set_state(Gst.State.NULL)
-            self._pipeline = None
+            GLib.idle_add(lambda: (bus.remove_signal_watch(), False)[1])
+            pipe.set_state(Gst.State.NULL)
 
         return self._finalize_file()
 
